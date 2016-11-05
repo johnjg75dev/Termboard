@@ -1,7 +1,8 @@
 <Keyboard xmlns:android="http://schemas.android.com/apk/res/android"
     android:horizontalGap="0px"
     android:keyHeight="7%p"
-    android:verticalGap="0px">
+    android:verticalGap="0px"
+    >
     <Row
 
         android:rowEdgeFlags="top"
@@ -235,7 +236,11 @@
             android:keyLabel="m" />
         <Key
             android:codes="34"
-            android:keyLabel="''" />
+            android:popupCharacters="'"
+            android:keyLabel="'' '"
+            android:popupKeyboard="@layout/popup_layout"
+            />
+
         <Key
             android:codes="9"
             android:keyEdgeFlags="right"
