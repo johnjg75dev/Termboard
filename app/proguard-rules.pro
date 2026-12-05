@@ -1,17 +1,36 @@
-# Add project specific ProGuard rules here.
-# By default, the flags in this file are appended to flags specified
-# in C:\Users\Ruby\AppData\Local\Android\sdk/tools/proguard/proguard-android.txt
-# You can edit the include path and order by changing the proguardFiles
-# directive in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# Termboard release (R8) rules.
 
-# Add any project specific keep options here:
+# --- Kotlin / coroutines ------------------------------------------------------
+-keepattributes Signature, InnerClasses, EnclosingMethod, *Annotation*
+-keepclassmembers class kotlinx.coroutines.** { volatile <fields>; }
+-dontwarn kotlinx.coroutines.**
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# --- Hilt / Dagger ------------------------------------------------------------
+-dontwarn dagger.hilt.**
+-keep,allowobfuscation @interface dagger.hilt.**
+-keep class dagger.hilt.** { *; }
+-keep class javax.inject.** { *; }
+-keep class * extends dagger.hilt.android.internal.managers.ViewComponentManager$FragmentContextWrapper
+
+# ViewModels constructed by Hilt
+-keep class * extends androidx.lifecycle.ViewModel { <init>(...); }
+
+# --- Room ---------------------------------------------------------------------
+-keep class * extends androidx.room.RoomDatabase
+-dontwarn androidx.room.paging.**
+
+# --- Input method service -----------------------------------------------------
+# Instantiated by the framework from the manifest.
+-keep class com.alphabitlabs.termboard.TermboardApplication { *; }
+-keep class com.alphabitlabs.termboard.MainActivity { *; }
+-keep class com.alphabitlabs.termboard.ime.TermboardIME { *; }
+-keep class com.alphabitlabs.termboard.ime.BootReceiver { *; }
+
+# --- Compose ------------------------------------------------------------------
+-dontwarn androidx.compose.**
+
+# --- DataStore -----------------------------------------------------------------
+-keep class androidx.datastore.** { *; }
+
+# --- Timber -------------------------------------------------------------------
+-dontwarn org.jetbrains.annotations.**

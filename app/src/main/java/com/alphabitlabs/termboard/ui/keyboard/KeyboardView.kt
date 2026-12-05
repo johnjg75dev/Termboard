@@ -1,0 +1,205 @@
+package com.alphabitlabs.termboard.ui.keyboard
+
+import android.content.res.Configuration
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.alphabitlabs.termboard.domain.model.KeyDefinition
+import com.alphabitlabs.termboard.domain.model.KeyboardLayer
+import com.alphabitlabs.termboard.domain.model.KeyboardTheme
+import com.alphabitlabs.termboard.domain.model.KeyboardUiState
+import com.alphabitlabs.termboard.layout.KeyCode
+
+/**
+ * The whole keyboard: weighted key rows inside a themed panel.
+ * Height and font size come from [KeyboardUiState].
+ *
+ * New: a long-press "alternates" strip appears above the rows
+ * (accents, quotes, extra symbols) instead of doing nothing.
+ */
+@Composable
+fun KeyboardView(
+    state: KeyboardUiState,
+    onKey: (KeyDefinition) -> Unit,
+    onLongPress: (KeyDefinition) -> Unit,
+    onLongPressOption: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    heightOverride: androidx.compose.ui.unit.Dp? = null,
+) {
+    val theme = state.theme
+    var alternates by remember { mutableStateOf<Pair<KeyDefinition, List<String>>?>(null) }
+    val configuration = LocalConfiguration.current
+    val landscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val percent = if (landscape) state.heightPercentLandscape else state.heightPercentPortrait
+    val heightDp = heightOverride ?: (configuration.screenHeightDp.toFloat() *
+        (percent.coerceIn(20, 75) / 100f))
+        .coerceAtLeast(170f)
+        .dp
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(heightDp)
+            .background(theme.background),
+    ) {
+        Row(Modifier.fillMaxSize()) {
+            // One-handed mode biases the panel to the right for thumb reach.
+            if (state.oneHanded) Spacer(Modifier.weight(0.18f))
+            Column(
+                modifier = Modifier
+                    .weight(if (state.oneHanded) 0.82f else 1f)
+                    .fillMaxHeight()
+                    .padding(horizontal = 3.dp, vertical = 3.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                if (alternates != null) {
+                    AlternatesStrip(
+                        active = alternates,
+                        theme = theme,
+                        fontSizeSp = state.fontSizeSp,
+                        modifier = Modifier.fillMaxWidth().weight(0.8f),
+                        onPick = { text ->
+                            onLongPressOption(text)
+                            alternates = null
+                        },
+                        onDismiss = { alternates = null },
+                    )
+                }
+
+                state.rows.forEachIndexed { index, row ->
+                    val rowWeight = if (index == 0) 0.9f else 1f
+                    Row(
+                        modifier = Modifier.fillMaxWidth().weight(rowWeight),
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        row.forEach { key ->
+                            KeyView(
+                                key = key,
+                                theme = theme,
+                                shiftActive = state.modifiers.shift,
+                                ctrlActive = state.modifiers.ctrl,
+                                borders = state.borders,
+                                fontSizeSp = state.fontSizeSp,
+                                preview = state.preview,
+                                modifier = Modifier.weight(key.weight),
+                                onPress = { onKey(key) },
+                                onLongPress = {
+                                    if (key.longPressOptions.isNotEmpty()) {
+                                        alternates = key to key.longPressOptions
+                                    } else {
+                                        onLongPress(key)
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
+
+                if (state.layer == KeyboardLayer.CLIPBOARD) {
+                    Text(
+                        text = "Tap the clipboard or a snippet to insert · hold SYM for the number pad",
+                        color = theme.foreground.copy(alpha = 0.55f),
+                        fontSize = 10.sp,
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier.fillMaxWidth(),
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AlternatesStrip(
+    active: Pair<KeyDefinition, List<String>>?,
+    theme: KeyboardTheme,
+    fontSizeSp: Float,
+    modifier: Modifier = Modifier,
+    onPick: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val current = active ?: return
+    val key = current.first
+    val options = current.second
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(theme.background.copy(alpha = 0.98f))
+            .horizontalScroll(rememberScrollState())
+            .padding(vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = key.label.ifEmpty { "alt" } + " ›",
+            color = theme.accent,
+            fontSize = (fontSizeSp - 4).coerceAtLeast(9f).sp,
+            fontFamily = FontFamily.Monospace,
+            modifier = Modifier.padding(horizontal = 6.dp),
+        )
+        options.forEach { option ->
+            val label = option.replace("\n", "⏎").replace("\t", "⇥")
+            Text(
+                text = label,
+                color = theme.foreground,
+                fontSize = (fontSizeSp - 1).sp,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(theme.keyBackground)
+                    .clickable { onPick(option) }
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                    .semantics { contentDescription = "Insert $label" },
+            )
+        }
+        Text(
+            text = "✕",
+            color = theme.foreground.copy(alpha = 0.6f),
+            fontSize = 12.sp,
+            modifier = Modifier
+                .clip(RoundedCornerShape(6.dp))
+                .clickable { onDismiss() }
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+        )
+    }
+}
+
+internal fun KeyDefinition.isRepeatableKey(): Boolean =
+    isRepeatable || code == KeyCode.DELETE ||
+        code == KeyCode.ARROW_LEFT || code == KeyCode.ARROW_RIGHT ||
+        code == KeyCode.ARROW_UP || code == KeyCode.ARROW_DOWN
+
+internal fun KeyDefinition.a11yLabel(): String =
+    contentDescription ?: label.ifEmpty { icon?.name?.lowercase()?.replace('_', ' ') ?: "key" }

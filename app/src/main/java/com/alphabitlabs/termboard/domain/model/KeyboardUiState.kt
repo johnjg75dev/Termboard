@@ -1,0 +1,34 @@
+package com.alphabitlabs.termboard.domain.model
+
+/** User-defined code snippet (replaces the 7 hard-coded "pins"). */
+data class Snippet(
+    val id: Long = 0,
+    val title: String,
+    val body: String,
+    val sortOrder: Int = 0,
+    val createdAt: Long = System.currentTimeMillis(),
+)
+
+/** Everything the keyboard needs to render, as one immutable snapshot. */
+data class KeyboardUiState(
+    val layer: KeyboardLayer = KeyboardLayer.NORMAL,
+    val layoutType: KeyboardLayoutType = KeyboardLayoutType.QWERTY,
+    val theme: KeyboardTheme = KeyboardTheme.MaterialDark,
+    val modifiers: ModifierState = ModifierState(),
+    val rows: List<List<KeyDefinition>> = emptyList(),
+    val clipboardText: String? = null,
+    val snippets: List<Snippet> = emptyList(),
+    val preview: Boolean = false,
+    val borders: Boolean = true,
+    val sound: Boolean = false,
+    val vibrate: Boolean = true,
+    val vibrateMs: Int = 1,
+    val autoPairBrackets: Boolean = true,
+    val heightPercentPortrait: Int = 40,
+    val heightPercentLandscape: Int = 70,
+    val fontSizeSp: Float = 18f,
+    val oneHanded: Boolean = false,
+) {
+    val isShiftActive: Boolean get() = modifiers.shift
+    val isCtrlActive: Boolean get() = modifiers.ctrl
+}
