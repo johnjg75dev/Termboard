@@ -12,6 +12,7 @@ import com.alphabitlabs.termboard.layout.KeyCode
 import com.alphabitlabs.termboard.ui.keyboard.KeyboardEvent
 import com.alphabitlabs.termboard.ui.keyboard.KeyboardViewModel
 import com.google.common.truth.Truth.assertThat
+import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
@@ -68,7 +69,7 @@ class KeyboardViewModelTest {
 
         val dao = mockk<SnippetDao>(relaxed = true)
         every { dao.observeAll() } returns flowOf(emptyList())
-        every { dao.getAll() } returns emptyList()
+        coEvery { dao.getAll() } returns emptyList()
         snippets = SnippetRepository(dao)
 
         viewModel = KeyboardViewModel(settings, snippets)
