@@ -64,10 +64,23 @@ class InputConnectionHandlerTest {
     }
 
     @Test
-    fun `null input connection is a no-op`() {
-        val state = ModifierState()
-        assertThat(handler.sendKey(null, KeyDefinition(label = "a", code = 'a'.code), state))
-            .isEqualTo(state)
+    fun `null input connection still consumes one-shot modifiers`() {
+        val after = handler.sendKey(
+            null,
+            KeyDefinition(label = "a", code = 'a'.code),
+            ModifierState(shift = true),
+        )
+        assertThat(after.shift).isFalse()
+    }
+
+    @Test
+    fun `null input connection leaves locked modifiers alone`() {
+        val after = handler.sendKey(
+            null,
+            KeyDefinition(label = "a", code = 'a'.code),
+            ModifierState(shift = true, shiftLock = true),
+        )
+        assertThat(after.shift).isTrue()
     }
 
     @Test

@@ -21,9 +21,17 @@ class InputConnectionHandler(var autoPairBrackets: Boolean = true) {
     )
     private val closers: Set<Char> = pairs.values.toSet()
 
-    /** Sends [key] and returns the modifier state after the press. */
+    /**
+     * Sends [key] and returns the modifier state after the press.
+     *
+     * Modifier bookkeeping is independent of [ic]: a one-shot Shift/Ctrl is
+     * always consumed by a printable key, even when the IME has no live
+     * connection (e.g. the editor was closed mid-gesture).
+     */
     fun sendKey(ic: InputConnection?, key: KeyDefinition, mods: ModifierState): ModifierState {
-        if (ic == null) return mods
+        // Modifier keys never consume themselves; the ViewModel toggles them.
+        if (key.code == KeyCode.SHIFT || key.code == KeyCode.CTRL) return mods
+        if (ic == null) return mods.consumeShift().consumeCtrl()
         key.outputText?.let { text ->
             if (text.isNotEmpty()) commitText(ic, text)
             return mods.consumeShift().consumeCtrl()
@@ -36,7 +44,6 @@ class InputConnectionHandler(var autoPairBrackets: Boolean = true) {
             KeyCode.PASTE -> ic.performContextMenuAction(android.R.id.paste)
             KeyCode.UNDO -> ic.performContextMenuAction(android.R.id.undo)
             KeyCode.REDO -> ic.performContextMenuAction(android.R.id.redo)
-            KeyCode.SHIFT, KeyCode.CTRL -> return mods  // handled by the ViewModel
             else -> {
                 val keyEventCode = specialKeyEventCode(code)
                 if (keyEventCode != 0) {
