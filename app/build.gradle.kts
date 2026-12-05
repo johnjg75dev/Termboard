@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -5,6 +7,36 @@ plugins {
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
 }
+
+// Release signing comes from key.properties (local) or the
+// RELEASE_STORE_FILE / RELEASE_STORE_PASSWORD / RELEASE_KEY_ALIAS /
+// RELEASE_KEY_PASSWORD environment variables (CI).
+val keystorePropertiesFile = rootProject.file("key.properties")
+val keystoreProperties = Properties().apply {
+    if (keystorePropertiesFile.exists()) {
+        keystorePropertiesFile.inputStream().use { load(it) }
+    }
+}
+
+// Blank environment variables (CI without secrets configured) count as unset.
+fun signingValue(envName: String, propertyName: String): String? =
+    providers.environmentVariable(envName).orNull?.takeIf { it.isNotBlank() }
+        ?: keystoreProperties.getProperty(propertyName)?.takeIf { it.isNotBlank() }
+
+val releaseStoreFile: String? = signingValue("RELEASE_STORE_FILE", "storeFile")
+val releaseStorePassword: String? = signingValue("RELEASE_STORE_PASSWORD", "storePassword")
+val releaseKeyAlias: String? = signingValue("RELEASE_KEY_ALIAS", "keyAlias")
+val releaseKeyPassword: String? = signingValue("RELEASE_KEY_PASSWORD", "keyPassword")
+
+/** True only when a keystore file and every credential are present. */
+val hasReleaseKeystore = releaseStoreFile != null &&
+    file(releaseStoreFile).isFile &&
+    releaseStorePassword != null &&
+    releaseKeyAlias != null &&
+    releaseKeyPassword != null
+
+val appVersionName = (project.findProperty("appVersionName") as String?) ?: "7.0.0-kotlin"
+val appVersionCode = (project.findProperty("appVersionCode") as String?)?.toInt() ?: 100
 
 android {
     namespace = "com.alphabitlabs.termboard"
@@ -14,11 +46,28 @@ android {
         applicationId = "com.alphabitlabs.termboard"
         minSdk = 26
         targetSdk = 35
-        versionCode = 100
-        versionName = "7.0.0-kotlin"
+        versionCode = appVersionCode
+        versionName = appVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
+    }
+
+    signingConfigs {
+        // Only declare the config when every credential is available, so AGP never
+        // validates an incomplete keystore.
+        if (hasReleaseKeystore) {
+            create("release") {
+                storeFile = file(releaseStoreFile!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
+                enableV4Signing = true
+            }
+        }
     }
 
     buildTypes {
@@ -29,6 +78,17 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            // Signed when a keystore is configured (the release workflow always supplies
+            // one — your real key, or an ephemeral key when the secrets are missing);
+            // otherwise the APK is left unsigned rather than shipped with the debug key.
+            signingConfig = signingConfigs.findByName("release")
+            if (signingConfig == null) {
+                logger.warn(
+                    "Termboard: no release keystore configured (key.properties or " +
+                        "RELEASE_STORE_FILE / RELEASE_STORE_PASSWORD / RELEASE_KEY_ALIAS / " +
+                        "RELEASE_KEY_PASSWORD). The release APK will be UNSIGNED."
+                )
+            }
         }
         debug {
             applicationIdSuffix = ".debug"

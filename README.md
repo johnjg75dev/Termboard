@@ -41,11 +41,60 @@ fields, auto-paired brackets and quotes.
 ## Build
 
 ```bash
-./gradlew :app:assembleDebug     # APK in app/build/outputs/apk/debug/
+./gradlew :app:assembleDebug     # debug APK in app/build/outputs/apk/debug/
+./gradlew :app:assembleRelease   # minified/R8 release APK + :app:bundleRelease for the .aab
 ./gradlew :app:testDebugUnitTest # unit tests
 ```
 
 Requires JDK 17 and Android SDK 35. `compileSdk = 35`, `minSdk = 26`.
+
+Override the version without touching the build file:
+
+```bash
+./gradlew :app:assembleRelease -PappVersionName=7.1.0 -PappVersionCode=70100
+```
+
+## Releasing
+
+Two workflows live in `.github/workflows/`:
+
+* **`android.yml`** — every push and PR: unit tests, debug APK, plus a release-profile
+  build so minification problems surface before a release.
+* **`release.yml`** — builds the `release` profile and publishes a GitHub Release
+  with `Termboard-<version>.apk`, `Termboard-<version>.aab` and `checksums.txt`.
+
+Trigger a release either by pushing a tag:
+
+```bash
+git tag v7.0.0 && git push origin v7.0.0
+```
+
+or from **Actions ▸ Termboard Release ▸ Run workflow** (version, pre-release and draft
+flags). `versionCode` is derived from the version name (`major*10000 + minor*100 + patch`).
+
+### Signing
+
+Add these repository secrets so releases are signed with your own key:
+
+| secret | value |
+|---|---|
+| `RELEASE_KEYSTORE_BASE64` | `base64 -w0 release.jks` |
+| `RELEASE_STORE_PASSWORD` | keystore password |
+| `RELEASE_KEY_ALIAS` | key alias |
+| `RELEASE_KEY_PASSWORD` | key password |
+
+Without them the release workflow still succeeds, but the APK is signed with the debug
+key (fine for sideloading, not for the Play Store). The same values work locally via
+`key.properties` in the repo root:
+
+```properties
+storeFile=/absolute/path/release.jks
+storePassword=...
+keyAlias=...
+keyPassword=...
+```
+
+`key.properties`, `*.jks` and `*.keystore` are git-ignored.
 
 ## Structure
 

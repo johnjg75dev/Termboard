@@ -1,0 +1,219 @@
+name: Termboard Release
+
+# Builds the Gradle `release` profile and publishes a GitHub Release with the APK/AAB.
+#
+# Triggers
+#   * push a tag like v7.0.0   -> release named after the tag
+#   * Actions ▸ Run workflow   -> release named after the "version" input
+#
+# Signing
+#   Add these repository secrets to sign with your own key:
+#     RELEASE_KEYSTORE_BASE64    base64 -w0 release.jks
+#     RELEASE_STORE_PASSWORD     keystore password
+#     RELEASE_KEY_ALIAS          key alias
+#     RELEASE_KEY_PASSWORD       key password
+#   If they are absent (e.g. on a fork) an ephemeral key is generated and the
+#   run emits a warning, so the release still installs but is not shippable.
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version name, e.g. 7.1.0"
+        required: true
+        default: "7.0.0"
+      prerelease:
+        description: "Mark the GitHub release as a pre-release"
+        type: boolean
+        default: false
+      draft:
+        description: "Create the release as a draft"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build release profile and publish
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Resolve version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            TAG="${GITHUB_REF_NAME}"
+            VERSION="${TAG#v}"
+            IS_PRERELEASE=false
+            IS_DRAFT=false
+          else
+            VERSION="${{ github.event.inputs.version }}"
+            IS_PRERELEASE="${{ github.event.inputs.prerelease }}"
+            IS_DRAFT="${{ github.event.inputs.draft }}"
+          fi
+          # versionCode = major*10000 + minor*100 + patch; fall back to run number.
+          if [[ "${VERSION}" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            MAJOR=$((10#${BASH_REMATCH[1]}))
+            MINOR=$((10#${BASH_REMATCH[2]}))
+            PATCH=$((10#${BASH_REMATCH[3]}))
+            CODE=$((MAJOR * 10000 + MINOR * 100 + PATCH))
+          else
+            CODE=$((100 + GITHUB_RUN_NUMBER))
+          fi
+          {
+            echo "name=${VERSION}"
+            echo "code=${CODE}"
+            echo "tag=v${VERSION}"
+            echo "prerelease=${IS_PRERELEASE:-false}"
+            echo "draft=${IS_DRAFT:-false}"
+          } >> "$GITHUB_OUTPUT"
+          echo "Version ${VERSION} (code ${CODE})"
+
+      - name: Prepare signing key
+        id: keystore
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -n "${KEYSTORE_BASE64}" && -n "${STORE_PASSWORD}" && -n "${KEY_ALIAS}" && -n "${KEY_PASSWORD}" ]]; then
+            echo "${KEYSTORE_BASE64}" | base64 --decode > "${RUNNER_TEMP}/release.jks"
+            {
+              echo "store_file=${RUNNER_TEMP}/release.jks"
+              echo "store_password=${STORE_PASSWORD}"
+              echo "key_alias=${KEY_ALIAS}"
+              echo "key_password=${KEY_PASSWORD}"
+              echo "ephemeral=false"
+            } >> "$GITHUB_OUTPUT"
+            echo "::notice::Signing with the configured release keystore."
+          else
+            # No secrets configured (e.g. a fork): generate a throwaway key so the
+            # published APK is still installable. Never use this for store uploads.
+            PASS="termboard-ephemeral"
+            keytool -genkeypair -v \
+              -keystore "${RUNNER_TEMP}/release.jks" \
+              -alias termboard \
+              -keyalg RSA -keysize 2048 -validity 3650 \
+              -storepass "${PASS}" -keypass "${PASS}" \
+              -dname "CN=Termboard Ephemeral, OU=CI, O=Termboard, L=NA, S=NA, C=US"
+            {
+              echo "store_file=${RUNNER_TEMP}/release.jks"
+              echo "store_password=${PASS}"
+              echo "key_alias=termboard"
+              echo "key_password=${PASS}"
+              echo "ephemeral=true"
+            } >> "$GITHUB_OUTPUT"
+            echo "::warning::No release signing secrets configured — signed with an EPHEMERAL key. Not suitable for distribution."
+          fi
+
+      - name: Build release profile
+        shell: bash
+        env:
+          RELEASE_STORE_FILE: ${{ steps.keystore.outputs.store_file }}
+          RELEASE_STORE_PASSWORD: ${{ steps.keystore.outputs.store_password }}
+          RELEASE_KEY_ALIAS: ${{ steps.keystore.outputs.key_alias }}
+          RELEASE_KEY_PASSWORD: ${{ steps.keystore.outputs.key_password }}
+        run: |
+          set -euo pipefail
+          ./gradlew :app:testReleaseUnitTest :app:assembleRelease :app:bundleRelease \
+            -PappVersionName="${{ steps.version.outputs.name }}" \
+            -PappVersionCode="${{ steps.version.outputs.code }}" \
+            --stacktrace
+
+      - name: Collect artifacts
+        id: artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="${{ steps.version.outputs.name }}"
+          mkdir -p dist
+          APK=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          AAB=$(find app/build/outputs/bundle/release -name "*.aab" | head -n 1)
+          if [[ -z "${APK}" ]]; then
+            echo "::error::No release APK was produced"
+            exit 1
+          fi
+          cp "${APK}" "dist/Termboard-${VERSION}.apk"
+          if [[ -n "${AAB}" ]]; then
+            cp "${AAB}" "dist/Termboard-${VERSION}.aab"
+          fi
+          ( cd dist && sha256sum ./* > checksums.txt )
+          ls -lh dist
+          echo "apk=dist/Termboard-${VERSION}.apk" >> "$GITHUB_OUTPUT"
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: termboard-release-${{ steps.version.outputs.name }}
+          path: dist/*
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Publish GitHub release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.version.outputs.tag }}"
+          ARGS=(--title "Termboard ${{ steps.version.outputs.name }}" --notes-file .github/RELEASE_NOTES.md)
+
+          if [[ "${{ steps.version.outputs.prerelease }}" == "true" ]]; then
+            ARGS+=(--prerelease)
+          fi
+          if [[ "${{ steps.version.outputs.draft }}" == "true" ]]; then
+            ARGS+=(--draft)
+          fi
+
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            echo "Release ${TAG} already exists — refreshing notes and assets."
+            gh release edit "${TAG}" --notes-file .github/RELEASE_NOTES.md
+            gh release upload "${TAG}" dist/* --clobber
+          elif [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            gh release create "${TAG}" dist/* "${ARGS[@]}"
+          else
+            gh release create "${TAG}" dist/* "${ARGS[@]}" --target "${GITHUB_SHA}"
+          fi
+
+      - name: Summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "### Termboard release"
+            echo ""
+            echo "| field | value |"
+            echo "|---|---|"
+            echo "| version | ${{ steps.version.outputs.name }} |"
+            echo "| versionCode | ${{ steps.version.outputs.code }} |"
+            echo "| tag | ${{ steps.version.outputs.tag }} |"
+            echo "| ephemeral signing key | ${{ steps.keystore.outputs.ephemeral }} |"
+            echo "| APK | ${{ steps.artifacts.outputs.apk }} |"
+          } >> "$GITHUB_STEP_SUMMARY"
