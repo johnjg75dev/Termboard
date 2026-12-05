@@ -48,6 +48,9 @@ fields, auto-paired brackets and quotes.
 
 Requires JDK 17 and Android SDK 35. `compileSdk = 35`, `minSdk = 26`.
 
+Full terminal-only walkthrough — JDK, SDK, keystore creation, adb IME setup,
+GitHub secrets and releases: **[docs/CLI_SETUP.md](docs/CLI_SETUP.md)**.
+
 Override the version without touching the build file:
 
 ```bash
