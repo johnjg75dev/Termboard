@@ -1,0 +1,7 @@
+<resources>
+    <!-- Settings activity theme; the Compose MaterialTheme supplies the real colors. -->
+    <style name="Theme.Termboard" parent="android:Theme.Material.NoActionBar">
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>
