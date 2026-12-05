@@ -44,10 +44,8 @@ jobs:
           set -o pipefail
           ./gradlew :app:assembleDebug --no-configuration-cache --stacktrace 2>&1 | tee gradle-assemble.log
 
-      # Always surface the compiler output. Two channels, because the raw log
-      # download is not always reachable:
-      #   1. `::error::` annotations, readable through the check-runs API
-      #   2. the job summary
+      # Surface failures as annotations (max ~10 per step, so be selective):
+      # compiler errors first, then a compact JUnit XML summary.
       - name: Compiler diagnostics
         if: always()
         shell: bash
@@ -60,21 +58,73 @@ jobs:
               echo "#### \`$f\`"
               echo '```'
               grep -E "^(e: |FAILURE|BUILD FAILED)|What went wrong|Caused by|error:|> Task .*FAILED" "$f" \
-                | head -n 120 || echo "(no compiler errors matched)"
+                | head -n 80 || echo "(no compiler errors matched)"
               echo '```'
             done
           } >> "$GITHUB_STEP_SUMMARY"
 
-          # Emit the tail of each log as annotations: the raw log download and
-          # job artifacts are not always reachable, but annotations always are.
-          for f in gradle-test.log gradle-assemble.log; do
-            [[ -f "$f" ]] || continue
-            echo "::error::========== tail of ${f} =========="
-            tail -n 120 "$f" | sed 's/%/%25/g; s/\r//g; s/^::/\\::/' \
-              | while IFS= read -r line; do
-                  [[ -n "${line// /}" ]] && echo "::error::${line}"
-                done
-          done
+          # 1) Kotlin compiler errors, if any.
+          grep -hE "^e: " gradle-test.log gradle-assemble.log 2>/dev/null \
+            | sed 's/%/%25/g; s/\r//g' | sort -u | head -n 8 \
+            | while IFS= read -r line; do echo "::error::${line}"; done
+
+      - name: Test failures
+        if: always()
+        shell: bash
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import glob, xml.etree.ElementTree as ET
+          rows = []
+          for f in glob.glob('app/build/test-results/**/*.xml', recursive=True):
+              try:
+                  root = ET.parse(f).getroot()
+              except Exception:
+                  continue
+              for tc in root.iter('testcase'):
+                  for bad in list(tc.findall('failure')) + list(tc.findall('error')):
+                      msg = (bad.get('message') or '').strip().replace('\n', ' ')
+                      rows.append((tc.get('classname', '?'), tc.get('name', '?'),
+                                   type(bad).__name__, msg[:400]))
+          print("### Unit test failures")
+          print()
+          if not rows:
+              print("No failing test cases found in the XML reports.")
+          else:
+              print("| test | problem |")
+              print("|---|---|")
+              for cls, name, kind, msg in rows:
+                  print(f"| `{cls.split('.')[-1]}.{name}` | {kind}: {msg.replace('|', '\\|')} |")
+          PY
+
+          python3 - <<'PY' > /tmp/fails.txt
+          import glob, xml.etree.ElementTree as ET
+          n = 0
+          for f in glob.glob('app/build/test-results/**/*.xml', recursive=True):
+              try:
+                  root = ET.parse(f).getroot()
+              except Exception:
+                  continue
+              for tc in root.iter('testcase'):
+                  for bad in list(tc.findall('failure')) + list(tc.findall('error')):
+                      msg = (bad.get('message') or '').strip().replace('\n', ' ')
+                      print(f"{tc.get('classname','?').split('.')[-1]}.{tc.get('name','?')}: {msg[:300]}")
+                      n += 1
+                      if n >= 8:
+                          raise SystemExit
+          if n == 0:
+              print("NO_XML_FAILURES")
+          PY
+
+          if grep -q NO_XML_FAILURES /tmp/fails.txt; then
+            echo "::error::No test XML failures — the task failed before tests ran; see summary."
+            grep -hE "What went wrong|Caused by|Could not|FAILED" gradle-test.log 2>/dev/null \
+              | sed 's/%/%25/g; s/\r//g' | head -n 6 \
+              | while IFS= read -r line; do echo "::error::${line}"; done
+          else
+            while IFS= read -r line; do
+              echo "::error::${line//%/\%25}"
+            done < /tmp/fails.txt
+          fi
 
       - name: Upload APK
         if: success()
