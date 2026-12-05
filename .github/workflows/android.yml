@@ -65,12 +65,16 @@ jobs:
             done
           } >> "$GITHUB_STEP_SUMMARY"
 
-          # Surface up to 40 real errors as annotations.
-          grep -hE "^e: |^> Task .*FAILED|What went wrong|Could not (find|resolve)" \
-            gradle-test.log gradle-assemble.log 2>/dev/null \
-            | sed 's/%/%25/g; s/\r//g' \
-            | head -n 40 \
-            | while IFS= read -r line; do echo "::error::${line}"; done
+          # Emit the tail of each log as annotations: the raw log download and
+          # job artifacts are not always reachable, but annotations always are.
+          for f in gradle-test.log gradle-assemble.log; do
+            [[ -f "$f" ]] || continue
+            echo "::error::========== tail of ${f} =========="
+            tail -n 120 "$f" | sed 's/%/%25/g; s/\r//g; s/^::/\\::/' \
+              | while IFS= read -r line; do
+                  [[ -n "${line// /}" ]] && echo "::error::${line}"
+                done
+          done
 
       - name: Upload APK
         if: success()
@@ -141,11 +145,11 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-          grep -hE "^e: |^> Task .*FAILED|What went wrong|Could not (find|resolve)|Missing class" \
-            gradle-release.log 2>/dev/null \
-            | sed 's/%/%25/g; s/\r//g' \
-            | head -n 40 \
-            | while IFS= read -r line; do echo "::error::${line}"; done
+          echo "::error::========== tail of gradle-release.log =========="
+          tail -n 140 gradle-release.log 2>/dev/null | sed 's/%/%25/g; s/\r//g; s/^::/\\::/' \
+            | while IFS= read -r line; do
+                [[ -n "${line// /}" ]] && echo "::error::${line}"
+              done
 
       - name: Upload release APK
         if: success()

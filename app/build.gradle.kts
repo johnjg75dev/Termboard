@@ -115,7 +115,12 @@ android {
         checkReleaseBuilds = false
     }
     testOptions {
-        unitTests { isIncludeAndroidResources = true }
+        unitTests {
+            isIncludeAndroidResources = true
+            // android.jar methods return null/0 instead of throwing
+            // "Method ... not mocked" in plain JVM tests.
+            isReturnDefaultValues = true
+        }
     }
 }
 
