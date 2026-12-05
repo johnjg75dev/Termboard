@@ -1,15 +1,18 @@
 package com.alphabitlabs.termboard.ui
 
 import app.cash.turbine.test
+import com.alphabitlabs.termboard.data.db.SnippetDao
 import com.alphabitlabs.termboard.data.preferences.KeyboardPreferences
 import com.alphabitlabs.termboard.data.repository.SettingsRepository
 import com.alphabitlabs.termboard.data.repository.SnippetRepository
 import com.alphabitlabs.termboard.domain.model.KeyDefinition
 import com.alphabitlabs.termboard.domain.model.KeyboardLayer
+import com.alphabitlabs.termboard.domain.model.KeyboardLayoutType
 import com.alphabitlabs.termboard.layout.KeyCode
 import com.alphabitlabs.termboard.ui.keyboard.KeyboardEvent
 import com.alphabitlabs.termboard.ui.keyboard.KeyboardViewModel
 import com.google.common.truth.Truth.assertThat
+import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
@@ -35,34 +38,40 @@ class KeyboardViewModelTest {
     @Before
     fun setUp() {
         Dispatchers.setMain(dispatcher)
+
+        // The DataStore is the only thing mocked; the repositories are real,
+        // which keeps this test honest about the settings pipeline.
         prefs = mockk(relaxed = true)
-        every { prefs.layout } returns flowOf(com.alphabitlabs.termboard.domain.model.KeyboardLayoutType.QWERTY)
+        every { prefs.layout } returns flowOf(KeyboardLayoutType.QWERTY)
         every { prefs.themeId } returns flowOf("material_dark")
         every { prefs.customBg } returns flowOf(0xFF000000L)
         every { prefs.customFg } returns flowOf(0xFFFFFFFFL)
-        settings = mockk(relaxed = true) {
-            every { layoutType } returns flowOf(com.alphabitlabs.termboard.domain.model.KeyboardLayoutType.QWERTY)
-            every { theme } returns flowOf(com.alphabitlabs.termboard.domain.model.KeyboardTheme.MaterialDark)
-            every { preview } returns flowOf(false)
-            every { borders } returns flowOf(true)
-            every { sound } returns flowOf(false)
-            every { vibrate } returns flowOf(true)
-            every { vibrateMs } returns flowOf(1)
-            every { autoPairBrackets } returns flowOf(true)
-            every { sizePortrait } returns flowOf(40)
-            every { sizeLandscape } returns flowOf(70)
-            every { fontSize } returns flowOf(18f)
-            every { oneHanded } returns flowOf(false)
-            every { topRowActions } returns flowOf(false)
-            every { symbolsMain } returns flowOf("`1234567890-=")
-            every { symbolsMain2 } returns flowOf("")
-            every { symbolsMainBottom } returns flowOf("\\?,")
-            every { symbolsSym } returns flowOf("~!@")
-            every { symbolsSym2 } returns flowOf("\\|/")
-            every { symbolsSym3 } returns flowOf("")
-            every { symbolsSym4 } returns flowOf("")
-        }
-        snippets = mockk(relaxed = true) { every { snippets } returns flowOf(emptyList()) }
+        every { prefs.sound } returns flowOf(false)
+        every { prefs.vibrate } returns flowOf(true)
+        every { prefs.vibrateMs } returns flowOf(1)
+        every { prefs.preview } returns flowOf(false)
+        every { prefs.borders } returns flowOf(true)
+        every { prefs.topRowActions } returns flowOf(false)
+        every { prefs.autoPairBrackets } returns flowOf(true)
+        every { prefs.oneHanded } returns flowOf(false)
+        every { prefs.sizePortrait } returns flowOf(40)
+        every { prefs.sizeLandscape } returns flowOf(70)
+        every { prefs.fontSize } returns flowOf(18f)
+        every { prefs.symbolsMain } returns flowOf("`1234567890-=")
+        every { prefs.symbolsMain2 } returns flowOf("")
+        every { prefs.symbolsMainBottom } returns flowOf("\\?,")
+        every { prefs.symbolsSym } returns flowOf("~!@")
+        every { prefs.symbolsSym2 } returns flowOf("\\|/")
+        every { prefs.symbolsSym3 } returns flowOf("")
+        every { prefs.symbolsSym4 } returns flowOf("")
+
+        settings = SettingsRepository(prefs)
+
+        val dao = mockk<SnippetDao>(relaxed = true)
+        every { dao.observeAll() } returns flowOf(emptyList())
+        coEvery { dao.getAll() } returns emptyList()
+        snippets = SnippetRepository(dao)
+
         viewModel = KeyboardViewModel(settings, snippets)
     }
 
