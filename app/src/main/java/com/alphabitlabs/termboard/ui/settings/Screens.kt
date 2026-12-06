@@ -26,7 +26,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -53,7 +52,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alphabitlabs.termboard.domain.model.KeyboardTheme
 import com.alphabitlabs.termboard.domain.model.Snippet
 
-@OptIn(ExperimentalMaterial3Api::class)
+
 @Composable
 fun BackScaffold(
     title: String,
@@ -66,7 +65,7 @@ fun BackScaffold(
                 title = { Text(title) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                      Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
             )
@@ -75,7 +74,7 @@ fun BackScaffold(
 }
 
 /** Opens the standard "enable input method" and "select input method" dialogs. */
-@OptIn(ExperimentalMaterial3Api::class)
+
 @Composable
 fun SetupScreen(onBack: () -> Unit) {
     val context = LocalContext.current
@@ -133,8 +132,11 @@ private fun StepCard(
         }
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
-            Text(summary, style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                summary,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         Button(onClick = onClick) { Text(action, fontSize = 11.sp) }
     }
@@ -151,8 +153,7 @@ fun ThemeScreen(vm: SettingsViewModel, onBack: () -> Unit) {
                 ThemeRow(
                     theme = theme,
                     selected = ui.theme.id == theme.id,
-                    onClick = { vm.setThemeId(theme.id) },
-                )
+                ) { vm.setThemeId(theme.id) }
             }
             CustomThemeEditor(vm)
             TextButton(
@@ -204,7 +205,7 @@ private fun CustomThemeEditor(vm: SettingsViewModel) {
     )
     Column(Modifier.padding(16.dp)) {
         Text("Quick custom schemes", style = MaterialTheme.typography.titleSmall)
-        presets.forEach { (bg, fg) ->
+        presets.forEach { [bg, fg] ->
             Row(
                 Modifier.fillMaxWidth().padding(vertical = 4.dp)
                     .clip(RoundedCornerShape(8.dp))
@@ -274,7 +275,7 @@ private fun SymbolField(title: String, value: String, onChange: (String) -> Unit
 fun SnippetsScreen(vm: SettingsViewModel, onBack: () -> Unit) {
     val ui by vm.uiState.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<Snippet?>(null) }
-    var adding by remember { mutableStateOf(false) }
+    var adding by remember { mutableStateOf(value = false) }
     BackScaffold("Snippets", onBack) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             LazyColumn(Modifier.fillMaxSize()) {

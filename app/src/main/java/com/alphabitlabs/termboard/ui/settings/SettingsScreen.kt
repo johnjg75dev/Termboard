@@ -11,7 +11,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -26,23 +25,24 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alphabitlabs.termboard.domain.model.KeyboardLayoutType
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(vm: SettingsViewModel, onNavigate: (String) -> Unit) {
     val ui by vm.uiState.collectAsStateWithLifecycle()
     Scaffold(
         topBar = {
-            TopAppBar(title = {
-                Column {
-                    Text("Termboard", style = MaterialTheme.typography.titleLarge)
-                    Text(
-                        "terminal keyboard",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontFamily = FontFamily.Monospace,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-            })
+            TopAppBar(
+                title = {
+                    Column {
+                        Text("Termboard", style = MaterialTheme.typography.titleLarge)
+                        Text(
+                            "terminal keyboard",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                },
+            )
         },
     ) { padding ->
         Column(
@@ -68,30 +68,26 @@ fun SettingsScreen(vm: SettingsViewModel, onNavigate: (String) -> Unit) {
                     ChoiceRow(
                         options = row.map { it.id.toString() to it.displayName },
                         selectedId = ui.layoutType.id.toString(),
-                        onSelect = { vm.setLayout(KeyboardLayoutType.fromId(it.toInt())) },
-                    )
+                    ) { vm.setLayout(KeyboardLayoutType.fromId(it.toInt())) }
                 }
                 SettingSlider(
                     title = "Keyboard height — portrait",
                     value = ui.sizePortrait.toFloat(),
                     range = 20f..75f,
                     valueLabel = "${ui.sizePortrait}%",
-                    onValueChange = { vm.setSizePortrait(it.toInt()) },
-                )
+                ) { vm.setSizePortrait(it.toInt()) }
                 SettingSlider(
                     title = "Keyboard height — landscape",
                     value = ui.sizeLandscape.toFloat(),
                     range = 30f..90f,
                     valueLabel = "${ui.sizeLandscape}%",
-                    onValueChange = { vm.setSizeLandscape(it.toInt()) },
-                )
+                ) { vm.setSizeLandscape(it.toInt()) }
                 SettingSlider(
                     title = "Font size",
                     value = ui.fontSize,
                     range = 10f..28f,
                     valueLabel = "${ui.fontSize.toInt()} sp",
-                    onValueChange = { vm.setFontSize(it) },
-                )
+                ) { vm.setFontSize(it) }
             }
 
             SectionCard("Actions") {
@@ -131,8 +127,7 @@ fun SettingsScreen(vm: SettingsViewModel, onNavigate: (String) -> Unit) {
                     value = ui.vibrateMs.toFloat(),
                     range = 1f..50f,
                     valueLabel = "${ui.vibrateMs} ms",
-                    onValueChange = { vm.setVibrateMs(it.toInt()) },
-                )
+                ) { vm.setVibrateMs(it.toInt()) }
                 SettingSwitch(
                     "Key borders",
                     "Draw a subtle outline around every key",
