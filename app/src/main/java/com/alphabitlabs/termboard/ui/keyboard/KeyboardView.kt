@@ -43,6 +43,7 @@ import com.alphabitlabs.termboard.domain.model.KeyboardLayer
 import com.alphabitlabs.termboard.domain.model.KeyboardTheme
 import com.alphabitlabs.termboard.domain.model.KeyboardUiState
 import com.alphabitlabs.termboard.layout.KeyCode
+import kotlinx.coroutines.delay
 
 /**
  * The whole keyboard: weighted key rows inside a themed panel.
@@ -82,6 +83,19 @@ fun KeyboardView(
     // Keeps the gesture coroutine alive across recompositions (a function
     // reference is a new object every time, which would restart the drag).
     val cycleLayout by rememberUpdatedState(onCycleLayout)
+
+    val layoutName = state.customLayout?.name?.ifBlank { "Custom layout" } ?: state.layoutType.displayName
+    var layoutFlash by remember { mutableStateOf(false) }
+    var firstLayout by remember { mutableStateOf(true) }
+    LaunchedEffect(layoutName) {
+        if (firstLayout) {
+            firstLayout = false
+            return@LaunchedEffect
+        }
+        layoutFlash = true
+        delay(900)
+        layoutFlash = false
+    }
 
     Box(
         modifier = modifier
@@ -187,6 +201,23 @@ fun KeyboardView(
                         fontFamily = fontFamily,
                     )
                 }
+            }
+        }
+
+        // Brief label naming the layout the user swiped to, so switching layouts
+        // is discoverable. It never consumes touches.
+        if (layoutFlash) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(
+                    text = layoutName,
+                    color = theme.accent,
+                    fontSize = 14.sp,
+                    fontFamily = fontFamily,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(theme.background.copy(alpha = 0.85f))
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                )
             }
         }
     }

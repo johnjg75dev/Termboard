@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alphabitlabs.termboard.domain.model.KeyboardFont
+import com.alphabitlabs.termboard.ime.TermboardNotification
 import com.alphabitlabs.termboard.domain.model.KeyboardLayoutType
 
 @Composable
@@ -43,7 +44,12 @@ fun SettingsScreen(vm: SettingsViewModel, onNavigate: (String) -> Unit) {
     // failing to show anything.
     val notificationPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
-    ) { granted -> if (granted) vm.setNotification(true) }
+    ) { granted ->
+        if (granted) {
+            vm.setNotification(true)
+            TermboardNotification.show(context)
+        }
+    }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -188,6 +194,9 @@ fun SettingsScreen(vm: SettingsViewModel, onNavigate: (String) -> Unit) {
                         notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
                     } else {
                         vm.setNotification(enabled)
+                        // Make the switch take effect immediately, even when the
+                        // IME service has not been started yet.
+                        if (enabled) TermboardNotification.show(context) else TermboardNotification.hide(context)
                     }
                 }
             }

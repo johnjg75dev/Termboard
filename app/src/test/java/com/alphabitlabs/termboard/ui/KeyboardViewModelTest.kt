@@ -267,6 +267,19 @@ class KeyboardViewModelTest {
     }
 
     @Test
+    fun `an unassigned custom key sends nothing`() = runTest(dispatcher) {
+        val layout = CustomLayout("layout_empty", "Empty", listOf(listOf(CustomKey(label = "?"))))
+        val vm = viewModelWith(
+            customLayouts = CustomLayoutCodec.encode(listOf(layout)),
+            active = layout.id,
+        )
+        vm.events.test {
+            vm.onKey(vm.state.value.rows[0][0])
+            expectNoEvents()
+        }
+    }
+
+    @Test
     fun `numeric fields fall back to the numeric pad`() = runTest(dispatcher) {
         val layout = trackpad("hi")
         val vm = viewModelWith(

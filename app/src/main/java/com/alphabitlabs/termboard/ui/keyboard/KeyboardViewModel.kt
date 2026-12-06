@@ -130,6 +130,9 @@ class KeyboardViewModel(
             runAction(action)
             return
         }
+        // An unassigned custom key (no action, no code, no text) has nothing to
+        // send: without this guard it would commit a NUL character.
+        if (key.code == 0 && key.outputText.isNullOrEmpty()) return
         when (key.code) {
             KeyCode.SHIFT -> toggleShift()
             KeyCode.CTRL -> toggleCtrl()
