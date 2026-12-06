@@ -27,7 +27,8 @@ class JsonTest {
 
     @Test
     fun `handles escapes`() {
-        val doc = parseJson("""{"s":"a\\"b\\\\c\\n\\t\\u0041"}""")
+        // Raw string: the backslashes are the JSON escapes, exactly as a server sends them.
+        val doc = parseJson("""{"s":"a\"b\\c\n\t\u0041"}""")
         assertThat(doc.string("s")).isEqualTo("a\"b\\c\n\tA")
     }
 
