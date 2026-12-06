@@ -18,6 +18,8 @@ data class KeyboardUiState(
     val rows: List<List<KeyDefinition>> = emptyList(),
     val clipboardText: String? = null,
     val snippets: List<Snippet> = emptyList(),
+    /** Last emoji used, most recent first — shown above the emoji grid. */
+    val recentEmoji: List<String> = emptyList(),
     val preview: Boolean = false,
     val borders: Boolean = true,
     val sound: Boolean = false,

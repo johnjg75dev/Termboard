@@ -13,7 +13,7 @@ enum class KeyboardLayoutType(val id: Int, val displayName: String) {
     }
 }
 
-enum class KeyboardLayer { NORMAL, SYMBOL, CLIPBOARD, NUMERIC }
+enum class KeyboardLayer { NORMAL, SYMBOL, CLIPBOARD, NUMERIC, EMOJI }
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK, CUSTOM }
 

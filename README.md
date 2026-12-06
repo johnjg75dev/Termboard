@@ -8,6 +8,42 @@ Tab, Esc, F-key, arrow and clipboard action stays one tap away, but the app now 
 Compose, Material 3, Hilt, Room and DataStore instead of custom canvas views and
 `SharedPreferences`.
 
+## 7.0.1 — "the keyboard never appears" fix
+
+If tapping a text field only produced a blinking cursor and the system eventually
+reported Termboard as crashed, you hit two IME host bugs. Both are fixed:
+
+1. **Compose could not find its lifecycle owner.** Compose does not build its
+   window recomposer from the view returned by `onCreateInputView()`: it walks to
+   the **root of the IME window** — the soft-input dialog's decor view — and looks
+   for `ViewTreeLifecycleOwner` there. Termboard tagged only the returned view, so
+   the attach threw
+   `IllegalStateException: ViewTreeLifecycleOwner not found from DecorView[…InputMethod]`,
+   the IME process died before drawing anything, and the window was never shown.
+   The lifecycle / ViewModel / saved-state owners are now installed on the decor
+   view, the content view and the Compose view, and re-asserted every time the
+   view is attached or the window is shown.
+2. **Hardware-keyboard suppression.** The default `onEvaluateInputViewShown()`
+   hides the soft keyboard whenever a physical keyboard is attached (emulators,
+   tablets, Chromebooks, docked phones) — indistinguishable from "nothing
+   happens". Termboard now always evaluates to *shown*.
+
+The input view is also wrapped in a `FrameLayout` that measures to
+`wrap_content`, so the IME window is exactly as tall as the keyboard instead of
+being stretched over the display by the framework's `MATCH_PARENT` parameters.
+
+Also new in 7.0.1:
+
+* **Emoji layer** — the `☺` key in the top row opens a 40-emoji grid with a
+  persisted *recently used* row; long-press it for the clipboard/snippets layer.
+  Backspace, space and enter stay reachable, `ABC` goes back to the letters.
+* **Clipboard refresh** key on the clipboard layer (`⟳`).
+* **Insert** key on the symbol layer.
+* **Live setup screen** — shows whether Termboard is enabled in system settings
+  and whether it is the active IME, with a text field to test typing in.
+* New editor sessions no longer inherit latched Shift/Ctrl, and switching layers
+  clears a stale long-press alternates strip.
+
 ## Why a rewrite
 
 | CodeBoard 6.0.3 (Java) | Termboard 7.0 (Kotlin) |
@@ -28,8 +64,12 @@ send real `KeyEvent`s, so they work in Termux, `ssh` sessions and code editors.
 **Always-visible symbols** — three customizable strips: above the letters, around the
 space bar, and the dedicated symbol layer. Edit them in *Symbol rows*.
 
-**Clipboard layer** — Ctrl + SYM opens the clipboard layer: the current clipboard text
-plus every snippet you have saved. Snippets are unlimited, editable and persistent.
+**Clipboard layer** — Ctrl + SYM (or long-press `☺`) opens the clipboard layer: the
+current clipboard text, a refresh key and every snippet you have saved. Snippets are
+unlimited, editable and persistent.
+
+**Emoji layer** — a 40-emoji grid plus a persisted recently-used row, with the
+modifiers, backspace, space and enter still in reach.
 
 **Themes** — nine presets (Material Dark/Light, Pure Black, White, Blue, Purple, Dracula,
 Solarized, Monokai) plus custom background/foreground colors.

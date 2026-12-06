@@ -83,6 +83,10 @@ class LayoutBuilder {
     fun symKey(): LayoutBuilder = key(
         "SYM", KeyCode.SYM, weight = 1.3f, onCtrlLabel = "CLIP")
 
+    /** Smiley key: tap for emoji, long-press for the clipboard / snippets layer. */
+    fun emojiKey(): LayoutBuilder = key(
+        "\u263A", KeyCode.EMOJI, weight = 1f)
+
     fun build(): List<List<KeyDefinition>> = rows.filter { it.isNotEmpty() }
 }
 

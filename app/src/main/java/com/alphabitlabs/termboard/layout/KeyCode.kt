@@ -27,6 +27,16 @@ object KeyCode {
     const val FORWARD_DELETE = -21
     const val PAGE_UP = -22
     const val PAGE_DOWN = -23
+
+    /** Opens the emoji layer (tap) / clipboard layer (long-press). */
+    const val EMOJI = -24
+
+    /** Returns from the emoji layer to the letters. */
+    const val ALPHA = -25
+
+    /** Re-reads the system clipboard while the clipboard layer is open. */
+    const val REFRESH_CLIPBOARD = -26
+
     const val SHIFT = 16
     const val CTRL = 17
     const val SPACE = 32

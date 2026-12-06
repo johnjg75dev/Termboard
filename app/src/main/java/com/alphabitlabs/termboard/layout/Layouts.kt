@@ -26,6 +26,7 @@ object Layouts {
                 key("", KeyCode.ARROW_UP, icon = KeyIcon.ARROW_UP, isRepeatable = true)
                 key("", KeyCode.ARROW_RIGHT, icon = KeyIcon.ARROW_RIGHT, isRepeatable = true)
             }
+            emojiKey()
             symKey()
         }
     }.build().first()
@@ -71,6 +72,7 @@ object Layouts {
                 key("", KeyCode.PASTE, icon = KeyIcon.PASTE)
                 key("", KeyCode.UNDO, icon = KeyIcon.UNDO)
                 key("", KeyCode.REDO, icon = KeyIcon.REDO)
+                key("\u27F3", KeyCode.REFRESH_CLIPBOARD)
             }
             // Clipboard content as one wide key (tap to insert)
             row {
@@ -92,6 +94,30 @@ object Layouts {
         row { key('1'); key('2'); key('3'); key('.', weight = 1f) }
         row { key('0', weight = 2f); key(',', weight = 1f); key("", KeyCode.ENTER, icon = KeyIcon.ENTER) }
     }.build()
+
+    /**
+     * Emoji layer: a recently-used row on top (when there is one), the emoji
+     * grid, and a control row that keeps backspace/space/enter reachable so
+     * typing never has to leave the layer.
+     *
+     * Every emoji is one [KeyDefinition] whose [KeyDefinition.outputText] is the
+     * character itself, so it travels through `commitText` like a snippet.
+     */
+    fun emojiLayout(recent: List<String> = emptyList()): List<List<KeyDefinition>> =
+        LayoutBuilder().apply {
+            if (recent.isNotEmpty()) {
+                row { recent.take(EMOJI_PER_ROW).forEach { key(it, outputText = it) } }
+            }
+            EMOJI_ROWS.forEach { line ->
+                row { line.forEach { key(it, outputText = it) } }
+            }
+            row {
+                key("ABC", KeyCode.ALPHA, weight = 1.6f)
+                key("", KeyCode.DELETE, weight = 1.2f, icon = KeyIcon.BACKSPACE, isRepeatable = true)
+                spaceKey(weight = 3f)
+                enterKey()
+            }
+        }.build()
 
     // -- alphabetic layouts -------------------------------------------------
 
@@ -139,6 +165,7 @@ object Layouts {
     private fun LayoutBuilder.symbolFunctionRows() {
         row {
             key("Home", KeyCode.HOME); key("End", KeyCode.END)
+            key("Ins", KeyCode.INSERT)
             key("Del", KeyCode.FORWARD_DELETE)
             key("PgUp", KeyCode.PAGE_UP); key("PgDn", KeyCode.PAGE_DOWN)
         }
@@ -167,4 +194,19 @@ object Layouts {
             enterKey()
         }
     }
+
+    /** How many emoji fit on the recent row (and how many are remembered). */
+    const val EMOJI_PER_ROW = 8
+
+    /**
+     * Emoji are kept as whole strings, never as `Char`s: many of them are
+     * surrogate pairs, and splitting on [String.forEach] would corrupt them.
+     */
+    private val EMOJI_ROWS: List<List<String>> = listOf(
+        listOf("😀", "😃", "😄", "😁", "😆", "😅", "😂", "🙂"),
+        listOf("😉", "😊", "😎", "😍", "🤔", "😇", "🙃", "😴"),
+        listOf("👍", "👎", "👏", "🙏", "💪", "🤝", "✌", "🫡"),
+        listOf("❤", "🧡", "💚", "💙", "💜", "🖤", "⭐", "🎉"),
+        listOf("🔥", "💯", "✅", "❌", "⚠", "💡", "🚀", "⏳"),
+    )
 }

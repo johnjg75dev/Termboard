@@ -35,4 +35,7 @@ object PreferencesKeys {
     val SYMBOLS_SYM_2 = stringPreferencesKey("input_symbols_sym_2")
     val SYMBOLS_SYM_3 = stringPreferencesKey("input_symbols_sym_3")
     val SYMBOLS_SYM_4 = stringPreferencesKey("input_symbols_sym_4")
+
+    /** Recently used emoji, most recent first (unit-separator delimited). */
+    val RECENT_EMOJI = stringPreferencesKey("recent_emoji")
 }
