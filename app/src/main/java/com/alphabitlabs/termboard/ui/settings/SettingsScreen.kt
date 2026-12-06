@@ -112,11 +112,6 @@ fun SettingsScreen(vm: SettingsViewModel, onNavigate: (String) -> Unit) {
                     "Bias the keyboard to one side for thumb typing",
                     ui.oneHanded, vm::setOneHanded,
                 )
-                SettingSwitch(
-                    "Floating keyboard",
-                    "Undocked, draggable keyboard window",
-                    ui.floating, vm::setFloating,
-                )
             }
 
             SectionCard("Feedback") {

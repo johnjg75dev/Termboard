@@ -77,6 +77,21 @@ class LayoutsTest {
     }
 
     @Test
+    fun `emoji layout puts recents first and keeps surrogate pairs whole`() {
+        val rows = Layouts.emojiLayout(listOf("\uD83D\uDE00", "\uD83C\uDF89"))
+        assertThat(rows.first().map { it.outputText })
+            .containsExactly("\uD83D\uDE00", "\uD83C\uDF89").inOrder()
+        assertThat(rows.flatten().mapNotNull { it.outputText }).contains("\uD83E\uDEE1")
+        assertThat(Layouts.emojiLayout().flatten().map { it.outputText })
+            .doesNotContain("")
+    }
+
+    @Test
+    fun `top row offers the emoji key`() {
+        assertThat(Layouts.topRow(false).map { it.code }).contains(KeyCode.EMOJI)
+    }
+
+    @Test
     fun `all theme presets have unique ids`() {
         val ids = KeyboardTheme.presets.map { it.id }
         assertThat(ids).containsNoDuplicates()

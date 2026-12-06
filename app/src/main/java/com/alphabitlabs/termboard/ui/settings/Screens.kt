@@ -3,6 +3,7 @@ package com.alphabitlabs.termboard.ui.settings
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
+import android.view.inputmethod.InputMethodManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -49,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.alphabitlabs.termboard.BuildConfig
 import com.alphabitlabs.termboard.domain.model.KeyboardTheme
 import com.alphabitlabs.termboard.domain.model.Snippet
 
@@ -78,8 +80,31 @@ fun BackScaffold(
 @Composable
 fun SetupScreen(onBack: () -> Unit) {
     val context = LocalContext.current
+    var refreshKey by remember { mutableStateOf(0) }
+    var testText by remember { mutableStateOf("") }
+
+    val imm = remember(refreshKey) {
+        context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+    }
+    val enabled = remember(refreshKey) {
+        imm?.enabledInputMethodList?.any { it.packageName == context.packageName } == true
+    }
+    val selected = remember(refreshKey) {
+        Settings.Secure.getString(
+            context.contentResolver,
+            Settings.Secure.DEFAULT_INPUT_METHOD,
+        )?.startsWith(context.packageName) == true
+    }
+
     BackScaffold("Setup", onBack) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp)
+                .padding(bottom = 32.dp),
+        ) {
             Text(
                 "Two steps and Termboard is your keyboard.",
                 style = MaterialTheme.typography.titleMedium,
@@ -98,16 +123,61 @@ fun SetupScreen(onBack: () -> Unit) {
                 summary = "Switch the active keyboard to Termboard.",
                 action = "Show keyboard picker",
             ) {
-                val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE)
-                    as? android.view.inputmethod.InputMethodManager
                 imm?.showInputMethodPicker()
             }
+
+            StatusLine("Enabled in system settings", enabled)
+            StatusLine("Selected as the active keyboard", selected)
+            TextButton(onClick = { refreshKey++ }) { Text("Re-check status") }
+
             Text(
-                "Tip: long-press the space bar any time to switch keyboards.",
+                "Test the keyboard",
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(top = 16.dp),
+            )
+            Text(
+                "Tap the field below: Termboard should slide up and every key should " +
+                    "type. If nothing appears, check the two steps above — the status " +
+                    "lines tell you which one is missing.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 8.dp),
+            )
+            OutlinedTextField(
+                value = testText,
+                onValueChange = { testText = it },
+                label = { Text("Type here") },
+                placeholder = { Text("echo \"hello\" | grep h") },
+                textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
+                minLines = 3,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            Text(
+                "Tip: long-press the space bar any time to switch keyboards. " +
+                    "Long-press \u263A to open the clipboard and snippets.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 12.dp),
             )
         }
+    }
+}
+
+/** Green tick / red cross line used by the setup screen. */
+@Composable
+private fun StatusLine(label: String, ok: Boolean) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = if (ok) "\u2713" else "\u2715",
+            color = if (ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(end = 8.dp),
+        )
+        Text(label, style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -374,7 +444,7 @@ fun AboutScreen(onBack: () -> Unit) {
         ) {
             Text("Termboard", style = MaterialTheme.typography.headlineMedium)
             Text(
-                "v7.0.0 — Kotlin · Compose · Material 3",
+                "v${BuildConfig.VERSION_NAME} — Kotlin · Compose · Material 3",
                 style = MaterialTheme.typography.labelMedium,
                 fontFamily = FontFamily.Monospace,
                 color = MaterialTheme.colorScheme.primary,

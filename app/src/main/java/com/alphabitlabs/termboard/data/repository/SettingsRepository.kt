@@ -6,6 +6,8 @@ import com.alphabitlabs.termboard.domain.model.KeyboardSettings
 import com.alphabitlabs.termboard.domain.model.KeyboardTheme
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 
 /** Single source of truth for keyboard settings. */
 class SettingsRepository(private val prefs: KeyboardPreferences) {
@@ -35,6 +37,11 @@ class SettingsRepository(private val prefs: KeyboardPreferences) {
     val symbolsSym2: Flow<String> = prefs.symbolsSym2
     val symbolsSym3: Flow<String> = prefs.symbolsSym3
     val symbolsSym4: Flow<String> = prefs.symbolsSym4
+
+    /** Recently used emoji, most recent first (persisted, never larger than the row). */
+    val recentEmoji: Flow<List<String>> = prefs.recentEmoji.map { raw ->
+        raw.split(RECENT_SEPARATOR).filter { it.isNotBlank() }
+    }
 
     /** Everything in one snapshot — used by the settings screen. */
     val settings: Flow<KeyboardSettings> = combine(
@@ -88,8 +95,22 @@ class SettingsRepository(private val prefs: KeyboardPreferences) {
     suspend fun setSymbolsSym2(v: String) = prefs.setSymbolsSym2(v)
     suspend fun setSymbolsSym3(v: String) = prefs.setSymbolsSym3(v)
     suspend fun setSymbolsSym4(v: String) = prefs.setSymbolsSym4(v)
+
+    /** Moves [emoji] to the front of the recents row, keeping it duplicate-free. */
+    suspend fun addRecentEmoji(emoji: String) {
+        if (emoji.isBlank()) return
+        val current = prefs.recentEmoji.first()
+            .split(RECENT_SEPARATOR)
+            .filter { it.isNotBlank() }
+        val updated = (listOf(emoji) + current).distinct().take(MAX_RECENT_EMOJI)
+        if (updated != current) prefs.setRecentEmoji(updated.joinToString(RECENT_SEPARATOR))
+    }
+
     suspend fun resetAll() = prefs.resetAllToDefault()
 }
+
+private const val RECENT_SEPARATOR = "\u001F"
+private const val MAX_RECENT_EMOJI = 8
 
 private data class Partial1(
     val theme: KeyboardTheme, val layout: KeyboardLayoutType, val sound: Boolean,

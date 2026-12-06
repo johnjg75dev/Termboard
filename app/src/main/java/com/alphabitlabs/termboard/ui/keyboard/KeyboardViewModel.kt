@@ -74,6 +74,10 @@ class KeyboardViewModel(
         settings.symbolsSym3.collectInto { v -> symbolsSym3 = v; rebuild() }
         settings.symbolsSym4.collectInto { v -> symbolsSym4 = v; rebuild() }
         snippetRepository.snippets.collectInto { list -> update { copy(snippets = list) }; rebuild() }
+        settings.recentEmoji.collectInto { list ->
+            update { copy(recentEmoji = list) }
+            if (_state.value.layer == KeyboardLayer.EMOJI) rebuild()
+        }
         rebuild()
     }
 
@@ -96,16 +100,33 @@ class KeyboardViewModel(
             KeyCode.SHIFT -> toggleShift()
             KeyCode.CTRL -> toggleCtrl()
             KeyCode.SYM -> switchLayerFromSym()
+            KeyCode.EMOJI -> showLayer(KeyboardLayer.EMOJI)
+            KeyCode.ALPHA -> showLayer(KeyboardLayer.NORMAL)
+            KeyCode.REFRESH_CLIPBOARD -> refreshClipboard()
             else -> {
-                _events.tryEmit(KeyboardEvent.KeyPressed(key, _state.value.modifiers))
-                update { copy(modifiers = modifiers.consumeShift().consumeCtrl()) }
+                val emoji = key.outputText
+                if (_state.value.layer == KeyboardLayer.EMOJI && !emoji.isNullOrEmpty()) {
+                    // Emoji are committed verbatim and feed the recents row;
+                    // they are never treated as modifier-consuming keys.
+                    _events.tryEmit(KeyboardEvent.CommitText(emoji))
+                    viewModelScope.launch { settings.addRecentEmoji(emoji) }
+                } else {
+                    _events.tryEmit(KeyboardEvent.KeyPressed(key, _state.value.modifiers))
+                    update { copy(modifiers = modifiers.consumeShift().consumeCtrl()) }
+                }
             }
         }
+    }
+
+    /** Called by the IME when a new editor session starts. */
+    fun resetTransientState() {
+        update { copy(modifiers = ModifierState()) }
     }
 
     /** Long-press: locks modifiers, opens the numeric pad, hides keyboard, IME picker. */
     fun onKeyLongPress(key: KeyDefinition) {
         when (key.code) {
+            KeyCode.EMOJI -> showLayer(KeyboardLayer.CLIPBOARD)
             KeyCode.SHIFT -> update {
                 val locked = !modifiers.shiftLock
                 copy(modifiers = modifiers.copy(shift = locked, shiftLock = locked))
@@ -142,8 +163,13 @@ class KeyboardViewModel(
                 if (_state.value.modifiers.ctrl) KeyboardLayer.CLIPBOARD else KeyboardLayer.SYMBOL
             else -> KeyboardLayer.NORMAL
         }
-        update { copy(layer = next, modifiers = ModifierState()) }
-        if (next == KeyboardLayer.CLIPBOARD) {
+        showLayer(next)
+    }
+
+    /** Shows [layer], clearing latched modifiers and refreshing the clipboard when needed. */
+    fun showLayer(layer: KeyboardLayer) {
+        update { copy(layer = layer, modifiers = ModifierState()) }
+        if (layer == KeyboardLayer.CLIPBOARD) {
             update { copy(clipboardText = clipboardReader?.invoke()) }
         }
         rebuild()
@@ -166,6 +192,7 @@ class KeyboardViewModel(
             KeyboardLayer.CLIPBOARD -> listOf(top) +
                 Layouts.clipboardLayout(current.clipboardText, current.snippets)
             KeyboardLayer.NUMERIC -> listOf(top) + Layouts.numericLayout()
+            KeyboardLayer.EMOJI -> listOf(top) + Layouts.emojiLayout(current.recentEmoji)
         }
         update { copy(rows = rows) }
     }

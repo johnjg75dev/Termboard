@@ -2,8 +2,10 @@ package com.alphabitlabs.termboard.ime
 
 import android.inputmethodservice.InputMethodService
 import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
+import android.widget.FrameLayout
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -24,6 +26,7 @@ import com.alphabitlabs.termboard.data.repository.SettingsRepository
 import com.alphabitlabs.termboard.data.repository.SnippetRepository
 import com.alphabitlabs.termboard.di.ImeEntryPoint
 import com.alphabitlabs.termboard.domain.model.KeyboardUiState
+import com.alphabitlabs.termboard.layout.KeyCode
 import com.alphabitlabs.termboard.ui.keyboard.KeyboardEvent
 import com.alphabitlabs.termboard.ui.keyboard.KeyboardView
 import com.alphabitlabs.termboard.ui.keyboard.KeyboardViewModel
@@ -44,6 +47,21 @@ import timber.log.Timber
  *  - state lives in [KeyboardViewModel] (testable, survives configuration changes)
  *  - a lifecycle-aware host allows Compose + ViewModel inside the IME window
  *  - the input view is inflated once and reused (no findViewById rebuilds)
+ *
+ * ## Why the view-tree owners are installed on the window decor
+ *
+ * Compose does not resolve its recomposer from the view returned by
+ * [onCreateInputView]: it walks up to the **root of the IME window** — the
+ * soft-input dialog's decor view — and looks for a `ViewTreeLifecycleOwner`
+ * there.  Tagging only the returned view left that lookup empty and the service
+ * died with `IllegalStateException: ViewTreeLifecycleOwner not found` the first
+ * time a text field was focused, so the keyboard never appeared (just a blinking
+ * cursor) and the system eventually reported the IME as crashed.
+ *
+ * [installViewTreeOwners] therefore tags the whole window hierarchy: the decor
+ * view, the content view and the Compose view itself, and re-asserts it every
+ * time the view is attached or the window is shown (the framework builds a new
+ * decor view for the IME window after it was hidden).
  */
 class TermboardIME : InputMethodService(), LifecycleOwner, ViewModelStoreOwner,
     SavedStateRegistryOwner {
@@ -71,6 +89,9 @@ class TermboardIME : InputMethodService(), LifecycleOwner, ViewModelStoreOwner,
     private val feedback by lazy { FeedbackHelper(this) }
 
     private var state by mutableStateOf(KeyboardUiState())
+
+    /** The Compose host handed to the framework by [onCreateInputView]. */
+    private var inputView: ComposeView? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -103,15 +124,17 @@ class TermboardIME : InputMethodService(), LifecycleOwner, ViewModelStoreOwner,
             }
         }
         scope.launch { snippets.seedDefaultsIfEmpty() }
+        Timber.d("TermboardIME created")
     }
 
     override fun onCreateInputView(): View {
-        lifecycleRegistry.currentState = Lifecycle.State.RESUMED
-        val view = ComposeView(this).apply {
+        // Never hand the framework an empty keyboard: build the rows before the
+        // first composition even when the preference collectors have not
+        // delivered a snapshot yet.
+        viewModel.rebuild()
+
+        val composeView = ComposeView(this).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
-            setViewTreeLifecycleOwner(this@TermboardIME)
-            setViewTreeViewModelStoreOwner(this@TermboardIME)
-            setViewTreeSavedStateRegistryOwner(this@TermboardIME)
             setContent {
                 TermboardTheme(darkTheme = state.theme.isDark) {
                     KeyboardView(
@@ -123,26 +146,89 @@ class TermboardIME : InputMethodService(), LifecycleOwner, ViewModelStoreOwner,
                 }
             }
         }
-        return view
+        // The framework adds the returned view to its soft-input frame with
+        // MATCH_PARENT/MATCH_PARENT parameters, which would stretch a Compose
+        // root over the whole display. A wrapping FrameLayout that measures to
+        // `wrap_content` keeps the IME window exactly as tall as the keyboard.
+        val host = FrameLayout(this)
+        host.addView(
+            composeView,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ),
+        )
+        inputView = composeView
+        installViewTreeOwners(host)
+        host.addOnAttachStateChangeListener(
+            object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) = installViewTreeOwners(v)
+                override fun onViewDetachedFromWindow(v: View) = Unit
+            },
+        )
+        lifecycleRegistry.currentState = Lifecycle.State.RESUMED
+        Timber.d("onCreateInputView")
+        return host
+    }
+
+    /**
+     * Installs the lifecycle / ViewModel / saved-state owners on [anchor] and on
+     * the IME window's decor view. Compose resolves the window recomposer from
+     * the decor view, so this has to happen before the view is attached.
+     */
+    private fun installViewTreeOwners(anchor: View? = null) {
+        val targets = listOfNotNull(anchor, inputView, window?.window?.decorView)
+        targets.forEach { view ->
+            view.setViewTreeLifecycleOwner(this)
+            view.setViewTreeViewModelStoreOwner(this)
+            view.setViewTreeSavedStateRegistryOwner(this)
+        }
+    }
+
+    override fun onStartInput(attribute: EditorInfo, restarting: Boolean) {
+        super.onStartInput(attribute, restarting)
+        // A new editor session never inherits latched Shift/Ctrl.
+        if (!restarting) viewModel.resetTransientState()
     }
 
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         lifecycleRegistry.currentState = Lifecycle.State.RESUMED
-        info.imeOptions = info.imeOptions or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+        installViewTreeOwners()
         viewModel.onEditorInputType(info.inputType)
-        viewModel.rebuild()
-        Timber.d("onStartInputView type=%d", info.inputType)
+        Timber.d("onStartInputView type=%d restarting=%s", info.inputType, restarting)
     }
+
+    override fun onWindowShown() {
+        super.onWindowShown()
+        installViewTreeOwners()
+        lifecycleRegistry.currentState = Lifecycle.State.RESUMED
+    }
+
+    override fun onWindowHidden() {
+        lifecycleRegistry.currentState = Lifecycle.State.STARTED
+        super.onWindowHidden()
+    }
+
+    /**
+     * Always offer the on-screen keyboard.
+     *
+     * The default implementation hides the IME whenever a hardware keyboard is
+     * attached (emulators, tablets, Chromebooks, Termux users with a dock), which
+     * looks exactly like "tapping a field does nothing". Termboard is a terminal
+     * keyboard: the soft keyboard is the point, so it always wins.
+     */
+    override fun onEvaluateInputViewShown(): Boolean = true
 
     override fun onEvaluateFullscreenMode(): Boolean = false
 
     override fun onFinishInputView(finishingInput: Boolean) {
-        lifecycleRegistry.currentState = Lifecycle.State.CREATED
+        lifecycleRegistry.currentState = Lifecycle.State.STARTED
         super.onFinishInputView(finishingInput)
     }
 
     override fun onDestroy() {
+        inputView = null
         lifecycleRegistry.currentState = Lifecycle.State.DESTROYED
         scope.cancel()
         store.clear()
@@ -154,7 +240,7 @@ class TermboardIME : InputMethodService(), LifecycleOwner, ViewModelStoreOwner,
             is KeyboardEvent.KeyPressed -> {
                 feedback.onPress()
                 val ic = currentInputConnection
-                if (event.key.code == com.alphabitlabs.termboard.layout.KeyCode.DELETE) {
+                if (event.key.code == KeyCode.DELETE) {
                     handler.delete(ic)
                 } else {
                     handler.sendKey(ic, event.key, event.modifiers)
@@ -171,5 +257,4 @@ class TermboardIME : InputMethodService(), LifecycleOwner, ViewModelStoreOwner,
             }
         }
     }
-
 }

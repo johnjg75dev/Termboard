@@ -45,6 +45,8 @@ class KeyboardPreferences(private val context: Context) {
     val symbolsSym3: Flow<String> = flow(PreferencesKeys.SYMBOLS_SYM_3, "")
     val symbolsSym4: Flow<String> = flow(PreferencesKeys.SYMBOLS_SYM_4, "")
 
+    val recentEmoji: Flow<String> = flow(PreferencesKeys.RECENT_EMOJI, "")
+
     private fun <T> flow(key: androidx.datastore.preferences.core.Preferences.Key<T>, default: T): Flow<T> =
         context.dataStore.data.map { it[key] ?: default }
 
@@ -77,6 +79,7 @@ class KeyboardPreferences(private val context: Context) {
     suspend fun setSymbolsSym2(v: String) = edit(PreferencesKeys.SYMBOLS_SYM_2, v)
     suspend fun setSymbolsSym3(v: String) = edit(PreferencesKeys.SYMBOLS_SYM_3, v)
     suspend fun setSymbolsSym4(v: String) = edit(PreferencesKeys.SYMBOLS_SYM_4, v)
+    suspend fun setRecentEmoji(v: String) = edit(PreferencesKeys.RECENT_EMOJI, v)
 
     suspend fun resetAllToDefault() {
         context.dataStore.edit { it.clear() }

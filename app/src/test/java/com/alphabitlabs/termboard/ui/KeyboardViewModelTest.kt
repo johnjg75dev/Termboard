@@ -64,6 +64,7 @@ class KeyboardViewModelTest {
         every { prefs.symbolsSym2 } returns flowOf("\\|/")
         every { prefs.symbolsSym3 } returns flowOf("")
         every { prefs.symbolsSym4 } returns flowOf("")
+        every { prefs.recentEmoji } returns flowOf("")
 
         settings = SettingsRepository(prefs)
 
@@ -150,6 +151,43 @@ class KeyboardViewModelTest {
             viewModel.onKeyLongPress(KeyDefinition(label = "Esc", code = KeyCode.ESCAPE))
             assertThat(awaitItem()).isEqualTo(KeyboardEvent.HideKeyboard)
         }
+    }
+
+    @Test
+    fun `emoji key opens the emoji layer with rows built`() = runTest(dispatcher) {
+        viewModel.onKey(KeyDefinition(label = "\u263A", code = KeyCode.EMOJI))
+        assertThat(viewModel.state.value.layer).isEqualTo(KeyboardLayer.EMOJI)
+        assertThat(viewModel.state.value.rows.flatten().mapNotNull { it.outputText }).isNotEmpty()
+    }
+
+    @Test
+    fun `emoji keys commit text instead of key events`() = runTest(dispatcher) {
+        viewModel.showLayer(KeyboardLayer.EMOJI)
+        viewModel.events.test {
+            viewModel.onKey(KeyDefinition(label = "\uD83D\uDE00", outputText = "\uD83D\uDE00"))
+            assertThat(awaitItem()).isEqualTo(KeyboardEvent.CommitText("\uD83D\uDE00"))
+        }
+    }
+
+    @Test
+    fun `alpha key returns from the emoji layer to the letters`() = runTest(dispatcher) {
+        viewModel.showLayer(KeyboardLayer.EMOJI)
+        viewModel.onKey(KeyDefinition(label = "ABC", code = KeyCode.ALPHA))
+        assertThat(viewModel.state.value.layer).isEqualTo(KeyboardLayer.NORMAL)
+    }
+
+    @Test
+    fun `long press on the emoji key opens the clipboard layer`() = runTest(dispatcher) {
+        viewModel.onKeyLongPress(KeyDefinition(label = "\u263A", code = KeyCode.EMOJI))
+        assertThat(viewModel.state.value.layer).isEqualTo(KeyboardLayer.CLIPBOARD)
+    }
+
+    @Test
+    fun `new input session clears latched modifiers`() = runTest(dispatcher) {
+        viewModel.onKey(KeyDefinition(label = "Ctrl", code = KeyCode.CTRL))
+        assertThat(viewModel.state.value.modifiers.ctrl).isTrue()
+        viewModel.resetTransientState()
+        assertThat(viewModel.state.value.modifiers.ctrl).isFalse()
     }
 
     @Test

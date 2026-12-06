@@ -18,6 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,6 +58,8 @@ fun KeyboardView(
 ) {
     val theme = state.theme
     var alternates by remember { mutableStateOf<Pair<KeyDefinition, List<String>>?>(null) }
+    // Switching layers must never leave a stale accents strip behind.
+    LaunchedEffect(state.layer) { alternates = null }
     val configuration = LocalConfiguration.current
     val landscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val percent = if (landscape) state.heightPercentLandscape else state.heightPercentPortrait
@@ -122,6 +125,17 @@ fun KeyboardView(
                             )
                         }
                     }
+                }
+
+                if (state.layer == KeyboardLayer.EMOJI) {
+                    Text(
+                        text = "Tap an emoji to insert · long-press \u263A for the clipboard and snippets",
+                        color = theme.foreground.copy(alpha = 0.55f),
+                        fontSize = 10.sp,
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier.fillMaxWidth(),
+                        textAlign = TextAlign.Center,
+                    )
                 }
 
                 if (state.layer == KeyboardLayer.CLIPBOARD) {
