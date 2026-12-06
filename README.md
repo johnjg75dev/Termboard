@@ -8,6 +8,22 @@ Tab, Esc, F-key, arrow and clipboard action stays one tap away, but the app now 
 Compose, Material 3, Hilt, Room and DataStore instead of custom canvas views and
 `SharedPreferences`.
 
+## 7.2 — an AI assistant inside the keyboard
+
+Press the **AI** key in the top row and the keyboard splits: the keys on the left,
+a chat panel on the right in landscape, or the panel sits directly above the keys
+in portrait. Talk to a model running on your phone or LAN (Ollama, LM Studio,
+llama.cpp) or to any OpenAI-compatible endpoint — it is one URL, a model name and
+an optional key.
+
+Optionally the assistant can *act*: read the accessibility tree (cheap, text-only
+"screen reading"), take a screenshot for a vision model, tap, long-press, swipe,
+type into the focused field, press Back/Home/Recents/Enter/Delete and launch apps.
+Tools are off by default, need the accessibility service, and every action is shown
+in the chat and confirmed unless you switch confirmation off. While you type in the
+panel's composer, Termboard's own keys type there instead of into the app, so
+nothing leaks into the document behind the keyboard.
+
 ## 7.1 — keyboard toggle, custom layouts, macros and a trackpad
 
 The ongoing notification is now a real **toggle** that shows or hides the keyboard
@@ -123,6 +139,27 @@ as compact text in DataStore, so they survive updates without a database migrati
 **Type pad** — a full-screen text field for hosts that have no text field at all:
 type, *Copy all*, paste back. Reachable from the notification and the settings screen.
 
+**In-keyboard AI (optional)** — a chat panel that shares the keyboard window, with
+streaming replies, a markdown-free dense layout and an approval card for every tool
+call. Endpoints are stored in DataStore; conversations live in memory only. See
+[AI assistant](#ai-assistant-optional) below.
+
+## AI assistant (optional)
+
+1. *Settings → AI in the keyboard → Enable the AI panel* (adds the AI key to the top row).
+2. Pick an endpoint preset (Ollama, LM Studio, llama.cpp, OpenAI, OpenRouter) or paste
+   a base URL such as `http://192.168.1.20:11434/v1`, then a model name.
+3. *Test connection* sends a one-word prompt and reports the HTTP status or the error.
+4. For screen tools, turn on *Allow tools*, accept the warning and enable
+   **Termboard AI screen tools** in Android's accessibility settings. *Screenshots*
+   additionally requires an Android 11+ device and a vision model. Keep
+   *Run actions without asking* off to approve each step.
+
+Privacy: requests go straight from the keyboard process to the URL you configured —
+no proxy, no telemetry. A localhost/LAN endpoint is labelled *local* in the panel and
+in settings; anything else is labelled remote, and screenshots then leave the device.
+Cleartext HTTP is permitted for exactly that reason (LAN servers have no certificate).
+
 ## Build
 
 ```bash
@@ -139,7 +176,7 @@ GitHub secrets and releases: **[docs/CLI_SETUP.md](docs/CLI_SETUP.md)**.
 Override the version without touching the build file:
 
 ```bash
-./gradlew :app:assembleRelease -PappVersionName=7.1.0 -PappVersionCode=70100
+./gradlew :app:assembleRelease -PappVersionName=7.2.0 -PappVersionCode=111
 ```
 
 ## Releasing

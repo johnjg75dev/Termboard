@@ -53,4 +53,16 @@ object PreferencesKeys {
 
     /** Id of the user-defined layout currently used for the letters layer. */
     val ACTIVE_CUSTOM_LAYOUT = stringPreferencesKey("active_custom_layout")
+
+    // --- in-keyboard AI agent -------------------------------------------------
+    val AGENT_ENABLED = booleanPreferencesKey("agent_enabled")
+    val AGENT_BASE_URL = stringPreferencesKey("agent_base_url")
+    val AGENT_API_KEY = stringPreferencesKey("agent_api_key")
+    val AGENT_MODEL = stringPreferencesKey("agent_model")
+    val AGENT_TEMPERATURE = floatPreferencesKey("agent_temperature")
+    val AGENT_SYSTEM_PROMPT = stringPreferencesKey("agent_system_prompt")
+    val AGENT_TOOLS_ENABLED = booleanPreferencesKey("agent_tools_enabled")
+    val AGENT_VISION_ENABLED = booleanPreferencesKey("agent_vision_enabled")
+    val AGENT_AUTO_APPROVE = booleanPreferencesKey("agent_auto_approve")
+    val AGENT_PRESET = stringPreferencesKey("agent_preset")
 }

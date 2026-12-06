@@ -5,6 +5,17 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!-- The optional in-keyboard assistant talks to a model endpoint (local or remote). -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- Lets launch_app find other apps' launcher activities on Android 11+. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
     <application
         android:name=".TermboardApplication"
         android:allowBackup="true"
@@ -13,7 +24,8 @@
         android:icon="@mipmap/ic_launcher_round"
         android:label="@string/app_name"
         android:supportsRtl="true"
-        android:theme="@style/Theme.Termboard">
+        android:theme="@style/Theme.Termboard"
+        android:usesCleartextTraffic="true">
 
         <service
             android:name=".ime.TermboardIME"
@@ -26,6 +38,23 @@
             <intent-filter>
                 <action android:name="android.view.InputMethod" />
             </intent-filter>
+        </service>
+
+        <!--
+            Optional screen-control backend for the AI panel. Disabled until the user
+            enables it in system accessibility settings; without it the agent can only chat.
+        -->
+        <service
+            android:name=".ime.AgentToolService"
+            android:exported="true"
+            android:label="@string/agent_tools_service_name"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/agent_tools" />
         </service>
 
         <receiver

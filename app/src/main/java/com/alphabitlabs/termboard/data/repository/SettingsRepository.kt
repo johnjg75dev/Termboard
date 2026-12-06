@@ -3,6 +3,7 @@ package com.alphabitlabs.termboard.data.repository
 import com.alphabitlabs.termboard.data.codec.CustomLayoutCodec
 import com.alphabitlabs.termboard.data.codec.MacroCodec
 import com.alphabitlabs.termboard.data.preferences.KeyboardPreferences
+import com.alphabitlabs.termboard.domain.model.AgentSettings
 import com.alphabitlabs.termboard.domain.model.CustomLayout
 import com.alphabitlabs.termboard.domain.model.KeyboardFont
 import com.alphabitlabs.termboard.domain.model.KeyboardLayoutType
@@ -55,6 +56,32 @@ class SettingsRepository(private val prefs: KeyboardPreferences) {
 
     /** Id of the custom layout in use for the letters layer ("" = built-in layout). */
     val activeCustomLayoutId: Flow<String> = prefs.activeCustomLayout
+
+    /** Whether the in-keyboard assistant is enabled (drives the AI key). */
+    val agentEnabled: Flow<Boolean> = prefs.agentEnabled
+
+    /** In-keyboard agent configuration, combined for the settings screen and the panel. */
+    val agent: Flow<AgentSettings> = combine(
+        combine(agentEnabled, prefs.agentBaseUrl, prefs.agentApiKey, prefs.agentModel, prefs.agentTemperature) { enabled, url, key, model, temperature ->
+            AgentPartial1(enabled, url, key, model, temperature)
+        },
+        combine(prefs.agentSystemPrompt, prefs.agentToolsEnabled, prefs.agentVisionEnabled, prefs.agentAutoApprove, prefs.agentPreset) { prompt, tools, vision, auto, preset ->
+            AgentPartial2(prompt, tools, vision, auto, preset)
+        },
+    ) { p1, p2 ->
+        AgentSettings(
+            enabled = p1.enabled,
+            baseUrl = p1.baseUrl,
+            apiKey = p1.apiKey,
+            model = p1.model,
+            temperature = p1.temperature,
+            systemPrompt = p2.systemPrompt,
+            toolsEnabled = p2.toolsEnabled,
+            visionEnabled = p2.visionEnabled,
+            autoApprove = p2.autoApprove,
+            presetId = p2.presetId,
+        )
+    }
 
     /** Recently used emoji, most recent first (persisted, never larger than the row). */
     val recentEmoji: Flow<List<String>> = prefs.recentEmoji.map { raw ->
@@ -121,6 +148,17 @@ class SettingsRepository(private val prefs: KeyboardPreferences) {
     suspend fun setMacros(macros: List<Macro>) = prefs.setMacros(MacroCodec.encode(macros))
     suspend fun setActiveCustomLayout(id: String) = prefs.setActiveCustomLayout(id)
 
+    suspend fun setAgentEnabled(v: Boolean) = prefs.setAgentEnabled(v)
+    suspend fun setAgentBaseUrl(v: String) = prefs.setAgentBaseUrl(v)
+    suspend fun setAgentApiKey(v: String) = prefs.setAgentApiKey(v)
+    suspend fun setAgentModel(v: String) = prefs.setAgentModel(v)
+    suspend fun setAgentTemperature(v: Float) = prefs.setAgentTemperature(v.coerceIn(0f, 2f))
+    suspend fun setAgentSystemPrompt(v: String) = prefs.setAgentSystemPrompt(v)
+    suspend fun setAgentToolsEnabled(v: Boolean) = prefs.setAgentToolsEnabled(v)
+    suspend fun setAgentVisionEnabled(v: Boolean) = prefs.setAgentVisionEnabled(v)
+    suspend fun setAgentAutoApprove(v: Boolean) = prefs.setAgentAutoApprove(v)
+    suspend fun setAgentPreset(v: String) = prefs.setAgentPreset(v)
+
     /** Moves [emoji] to the front of the recents row, keeping it duplicate-free. */
     suspend fun addRecentEmoji(emoji: String) {
         if (emoji.isBlank()) return
@@ -158,3 +196,19 @@ private data class Partial4(
 )
 
 private data class Partial5(val sym3: String, val sym4: String)
+
+private data class AgentPartial1(
+    val enabled: Boolean,
+    val baseUrl: String,
+    val apiKey: String,
+    val model: String,
+    val temperature: Float,
+)
+
+private data class AgentPartial2(
+    val systemPrompt: String,
+    val toolsEnabled: Boolean,
+    val visionEnabled: Boolean,
+    val autoApprove: Boolean,
+    val presetId: String,
+)

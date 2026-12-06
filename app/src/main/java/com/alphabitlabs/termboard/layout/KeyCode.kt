@@ -37,6 +37,9 @@ object KeyCode {
     /** Re-reads the system clipboard while the clipboard layer is open. */
     const val REFRESH_CLIPBOARD = -26
 
+    /** Opens or closes the in-keyboard AI panel (long-press opens its settings). */
+    const val AGENT = -27
+
     const val SHIFT = 16
     const val CTRL = 17
     const val SPACE = 32

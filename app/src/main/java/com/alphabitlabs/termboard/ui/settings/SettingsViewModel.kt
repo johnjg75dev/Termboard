@@ -2,8 +2,14 @@ package com.alphabitlabs.termboard.ui.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.alphabitlabs.termboard.agent.AgentConfig
+import com.alphabitlabs.termboard.agent.LlmRequest
+import com.alphabitlabs.termboard.agent.OpenAiTransport
+import com.alphabitlabs.termboard.agent.WireMessage
 import com.alphabitlabs.termboard.data.repository.SettingsRepository
 import com.alphabitlabs.termboard.data.repository.SnippetRepository
+import com.alphabitlabs.termboard.domain.model.AgentEndpointPreset
+import com.alphabitlabs.termboard.domain.model.AgentSettings
 import com.alphabitlabs.termboard.domain.model.CustomKey
 import com.alphabitlabs.termboard.domain.model.CustomLayout
 import com.alphabitlabs.termboard.domain.model.KeyboardFont
@@ -13,8 +19,10 @@ import com.alphabitlabs.termboard.domain.model.Macro
 import com.alphabitlabs.termboard.domain.model.MacroStep
 import com.alphabitlabs.termboard.domain.model.Snippet
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
@@ -47,6 +55,17 @@ data class SettingsUiState(
     val snippets: List<Snippet> = emptyList(),
 ) {
     val darkTheme: Boolean get() = theme.isDark
+}
+
+/** Result of the "test connection" button. */
+sealed interface AgentTestState {
+    data object Idle : AgentTestState
+
+    data object Testing : AgentTestState
+
+    data object Ok : AgentTestState
+
+    data class Failed(val message: String) : AgentTestState
 }
 
 /** State of the custom-layout / macro / look settings screens. */
@@ -105,8 +124,56 @@ class SettingsViewModel @Inject constructor(
         StudioUiState(layouts, macros, activeId, opacity, font)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), StudioUiState())
 
+    /** In-keyboard assistant configuration. */
+    val agent: StateFlow<AgentSettings> = settings.agent
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AgentSettings())
+
+    private val _agentTest = MutableStateFlow<AgentTestState>(AgentTestState.Idle)
+    val agentTest: StateFlow<AgentTestState> = _agentTest.asStateFlow()
+
     init {
         viewModelScope.launch { snippetRepository.seedDefaultsIfEmpty() }
+    }
+
+    fun setAgentEnabled(v: Boolean) = viewModelScope.launch { settings.setAgentEnabled(v) }
+    fun setAgentBaseUrl(v: String) = viewModelScope.launch { settings.setAgentBaseUrl(v) }
+    fun setAgentApiKey(v: String) = viewModelScope.launch { settings.setAgentApiKey(v) }
+    fun setAgentModel(v: String) = viewModelScope.launch { settings.setAgentModel(v) }
+    fun setAgentTemperature(v: Float) = viewModelScope.launch { settings.setAgentTemperature(v) }
+    fun setAgentSystemPrompt(v: String) = viewModelScope.launch { settings.setAgentSystemPrompt(v) }
+    fun setAgentToolsEnabled(v: Boolean) = viewModelScope.launch { settings.setAgentToolsEnabled(v) }
+    fun setAgentVisionEnabled(v: Boolean) = viewModelScope.launch { settings.setAgentVisionEnabled(v) }
+    fun setAgentAutoApprove(v: Boolean) = viewModelScope.launch { settings.setAgentAutoApprove(v) }
+
+    /** Fills the endpoint fields from a preset, keeping an edited API key. */
+    fun applyAgentPreset(preset: AgentEndpointPreset) = viewModelScope.launch {
+        settings.setAgentPreset(preset.id)
+        if (preset.baseUrl.isNotEmpty()) settings.setAgentBaseUrl(preset.baseUrl)
+        if (preset.model.isNotEmpty()) settings.setAgentModel(preset.model)
+        _agentTest.value = AgentTestState.Idle
+    }
+
+    /** Sends a one-line prompt to the configured endpoint and reports what happened. */
+    fun testAgentConnection() = viewModelScope.launch {
+        val current = agent.value
+        if (!current.configured) {
+            _agentTest.value = AgentTestState.Failed("Set a base URL and a model first.")
+            return@launch
+        }
+        _agentTest.value = AgentTestState.Testing
+        val request = LlmRequest(
+            baseUrl = current.baseUrl,
+            apiKey = current.apiKey,
+            model = current.model,
+            temperature = 0.0,
+            messages = listOf(WireMessage.User("ping")),
+        )
+        _agentTest.value = try {
+            OpenAiTransport().ping(request)
+            AgentTestState.Ok
+        } catch (error: Exception) {
+            AgentTestState.Failed(error.message ?: "The endpoint did not answer")
+        }
     }
 
     fun setThemeId(id: String) = viewModelScope.launch { settings.setThemeId(id) }

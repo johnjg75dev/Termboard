@@ -71,12 +71,7 @@ fun KeyboardView(
     // Switching layers must never leave a stale accents strip behind.
     LaunchedEffect(state.layer, state.customLayout?.id) { alternates = null }
     val configuration = LocalConfiguration.current
-    val landscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val percent = if (landscape) state.heightPercentLandscape else state.heightPercentPortrait
-    val heightDp = heightOverride ?: (configuration.screenHeightDp.toFloat() *
-        (percent.coerceIn(20, 75) / 100f))
-        .coerceAtLeast(170f)
-        .dp
+    val heightDp = KeyboardMetrics.heightDp(state, configuration, heightOverride)
 
     val density = LocalDensity.current
     val swipeThreshold = with(density) { 64.dp.toPx() }

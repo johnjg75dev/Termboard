@@ -124,3 +124,63 @@ translucent, so `onCreateInputView` sets `PixelFormat.TRANSLUCENT`, a transparen
 window background and zero dim amount. `KeyboardTheme.withOpacity` scales the
 panel and key background alphas only; `blend()` keeps the base alpha so a pressed
 key does not jump back to opaque.
+
+## The AI assistant (7.2)
+
+The assistant is split so that everything with logic is plain Kotlin and can be
+unit-tested on the JVM; only the last mile touches Android.
+
+**Wire layer (`agent/`)** — the protocol is OpenAI's `/chat/completions`, because
+Ollama, LM Studio, llama.cpp's server, vLLM, OpenRouter, Groq and OpenAI itself all
+expose it. One endpoint shape is what makes "local or remote" a URL instead of a
+code path per vendor. `OpenAiProtocol` builds the request body, extracts `data:`
+lines from the SSE stream, merges fragmented `tool_calls` (they arrive split by
+`index`, sometimes with synthetic ids and half-written JSON arguments) and turns
+error bodies into `HTTP <code>: <message>`. `OpenAiTransport` does the HTTP with
+`HttpURLConnection` — no OkHttp, because 120 s read timeouts and SSE are all it
+needs, and a 30-second one-shot `ping()` backs *Test connection*.
+
+**Engine (`agent/AgentEngine.kt`)** — a `StateFlow<AgentState>` transcript plus the
+tool loop: request → stream text → if there are tool calls, gate them, execute,
+append the results to the context, request again, until the model answers without
+tools or `maxSteps` (8) is reached. Two details matter for real servers: an
+assistant message that only carries `tool_calls` is still appended to the context
+(otherwise the following `tool` message is orphaned and servers reject the request),
+and history trimming cuts at a `user` message so a tool result is never sent without
+the call that produced it.
+
+**Hosting in the IME** — the chat cannot be a text field: an IME cannot be its own
+input client, so a `TextField` inside the input view never gets an editor. Instead
+the panel keeps a **draft** in `AgentViewModel`, and while the composer is active
+`TermboardIME.handleEvent` routes the keyboard's own key events into that draft
+(printable keys and space append, Delete backspaces, Enter sends, Esc leaves) and
+swallows everything else, which is also what keeps stray keys out of the app behind
+the keyboard. The layout split happens in the IME's Compose root:
+`Row(weight 1f / weight 1f)` at a shared `KeyboardMetrics.splitHeightDp` in
+landscape, `Column(panel, keys)` in portrait, with the panel height clamped so panel
+plus keyboard still fit on screen.
+
+**Tools (`ime/AgentToolService.kt`)** — a normal `AccessibilityService` behind
+`BIND_ACCESSIBILITY_SERVICE`, declared with `canRetrieveWindowContent`,
+`canPerformGestures` and `canTakeScreenshot`. `screenTree()` dumps the active window
+as indented text (class, text, bounds, clickable/editable, ≤ 400 nodes, ≤ 40 deep) —
+the cheap path that most models handle better than pixels. Screenshots go through
+`takeScreenshot` (API 30+), are downscaled to 900 px wide and sent as base64 only to
+vision-enabled models. Taps, long-presses and swipes are `dispatchGesture` strokes;
+typing uses `ACTION_SET_TEXT` on the focused editable; keys use `performGlobalAction`
+or `ACTION_IME_ENTER`; launching uses `getLaunchIntentForPackage`. A process-wide
+`AgentTools` object is the `ToolDispatcher`: the accessibility service and the IME
+are separate components in the same process, so they share it, and its
+`connected` flow drives the "tools on/off" labels.
+
+**Consent** — `toolsEnabled` is off by default, turning it on raises a dialog and
+opens the accessibility settings page, `autoApprove` is a second, separate switch,
+and every executed tool call becomes a `AgentEntry.Tool` chip in the transcript. The
+engine re-checks both flags and tool availability for each round trip, so revoking
+the service mid-conversation degrades to a note ("the accessibility service is not
+running") instead of an exception.
+
+**Tests** — `JsonTest`, `OpenAiProtocolTest` and `AgentEngineTest` cover the parser,
+the wire format (including fragmented tool calls and orphaned-tool-message
+regressions) and the loop (approval, denial, step cap, cancellation, trimming) with
+fakes, no device required.

@@ -53,6 +53,21 @@ class KeyboardPreferences(private val context: Context) {
     val macros: Flow<String> = flow(PreferencesKeys.MACROS, "")
     val activeCustomLayout: Flow<String> = flow(PreferencesKeys.ACTIVE_CUSTOM_LAYOUT, "")
 
+    val agentEnabled: Flow<Boolean> = flow(PreferencesKeys.AGENT_ENABLED, false)
+    val agentBaseUrl: Flow<String> = flow(PreferencesKeys.AGENT_BASE_URL, "")
+    val agentApiKey: Flow<String> = flow(PreferencesKeys.AGENT_API_KEY, "")
+    val agentModel: Flow<String> = flow(PreferencesKeys.AGENT_MODEL, "")
+    val agentTemperature: Flow<Float> = flow(PreferencesKeys.AGENT_TEMPERATURE, 0.3f)
+    val agentSystemPrompt: Flow<String> = flow(
+        PreferencesKeys.AGENT_SYSTEM_PROMPT,
+        "You are Termboard's built-in assistant, living inside an Android keyboard. " +
+            "Keep answers short: they are shown in a small panel next to the keyboard.",
+    )
+    val agentToolsEnabled: Flow<Boolean> = flow(PreferencesKeys.AGENT_TOOLS_ENABLED, false)
+    val agentVisionEnabled: Flow<Boolean> = flow(PreferencesKeys.AGENT_VISION_ENABLED, false)
+    val agentAutoApprove: Flow<Boolean> = flow(PreferencesKeys.AGENT_AUTO_APPROVE, false)
+    val agentPreset: Flow<String> = flow(PreferencesKeys.AGENT_PRESET, "custom")
+
     private fun <T> flow(key: androidx.datastore.preferences.core.Preferences.Key<T>, default: T): Flow<T> =
         context.dataStore.data.map { it[key] ?: default }
 
@@ -91,6 +106,16 @@ class KeyboardPreferences(private val context: Context) {
     suspend fun setCustomLayouts(v: String) = edit(PreferencesKeys.CUSTOM_LAYOUTS, v)
     suspend fun setMacros(v: String) = edit(PreferencesKeys.MACROS, v)
     suspend fun setActiveCustomLayout(v: String) = edit(PreferencesKeys.ACTIVE_CUSTOM_LAYOUT, v)
+    suspend fun setAgentEnabled(v: Boolean) = edit(PreferencesKeys.AGENT_ENABLED, v)
+    suspend fun setAgentBaseUrl(v: String) = edit(PreferencesKeys.AGENT_BASE_URL, v.trim())
+    suspend fun setAgentApiKey(v: String) = edit(PreferencesKeys.AGENT_API_KEY, v.trim())
+    suspend fun setAgentModel(v: String) = edit(PreferencesKeys.AGENT_MODEL, v.trim())
+    suspend fun setAgentTemperature(v: Float) = edit(PreferencesKeys.AGENT_TEMPERATURE, v)
+    suspend fun setAgentSystemPrompt(v: String) = edit(PreferencesKeys.AGENT_SYSTEM_PROMPT, v)
+    suspend fun setAgentToolsEnabled(v: Boolean) = edit(PreferencesKeys.AGENT_TOOLS_ENABLED, v)
+    suspend fun setAgentVisionEnabled(v: Boolean) = edit(PreferencesKeys.AGENT_VISION_ENABLED, v)
+    suspend fun setAgentAutoApprove(v: Boolean) = edit(PreferencesKeys.AGENT_AUTO_APPROVE, v)
+    suspend fun setAgentPreset(v: String) = edit(PreferencesKeys.AGENT_PRESET, v)
 
     suspend fun resetAllToDefault() {
         context.dataStore.edit { it.clear() }

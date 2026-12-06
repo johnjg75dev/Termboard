@@ -37,6 +37,10 @@ data class KeyboardUiState(
     val customLayout: CustomLayout? = null,
     val customLayouts: List<CustomLayout> = emptyList(),
     val macros: List<Macro> = emptyList(),
+    /** The in-keyboard AI panel is configured and may be opened. */
+    val agentEnabled: Boolean = false,
+    /** The AI panel is currently sharing the IME window with the keys. */
+    val agentPanelOpen: Boolean = false,
 ) {
     val isShiftActive: Boolean get() = modifiers.shift
     val isCtrlActive: Boolean get() = modifiers.ctrl

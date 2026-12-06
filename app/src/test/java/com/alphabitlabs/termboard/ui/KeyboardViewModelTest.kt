@@ -79,6 +79,7 @@ class KeyboardViewModelTest {
         every { prefs.customLayouts } returns flowOf("")
         every { prefs.macros } returns flowOf("")
         every { prefs.activeCustomLayout } returns flowOf("")
+        every { prefs.agentEnabled } returns flowOf(false)
 
         settings = SettingsRepository(prefs)
 
