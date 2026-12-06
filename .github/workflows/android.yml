@@ -31,20 +31,18 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
-        with:
-          gradle-version: "9.9.3"
 
       - name: Unit tests
         shell: bash
         run: |
           set -o pipefail
-          gradle :app:testDebugUnitTest --no-configuration-cache --stacktrace 2>&1 | tee gradle-test.log
+          ./gradlew :app:testDebugUnitTest --stacktrace 2>&1 | tee gradle-test.log
 
       - name: Assemble debug APK
         shell: bash
         run: |
           set -o pipefail
-          gradle :app:assembleDebug --no-configuration-cache --stacktrace 2>&1 | tee gradle-assemble.log
+          ./gradlew :app:assembleDebug --stacktrace 2>&1 | tee gradle-assemble.log
 
       # Surface failures as annotations (max ~10 per step, so be selective):
       # compiler errors first, then a compact JUnit XML summary.
@@ -176,8 +174,6 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
-        with:
-          gradle-version: "9.9.3"
 
       - name: Create throwaway signing key
         shell: bash
@@ -198,7 +194,7 @@ jobs:
           RELEASE_KEY_PASSWORD: termboard
         run: |
           set -o pipefail
-          gradle :app:assembleRelease --no-configuration-cache --stacktrace 2>&1 | tee gradle-release.log
+          ./gradlew :app:assembleRelease --stacktrace 2>&1 | tee gradle-release.log
 
       - name: Compiler diagnostics
         if: always()
