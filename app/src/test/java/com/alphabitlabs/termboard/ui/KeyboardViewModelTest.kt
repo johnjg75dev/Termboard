@@ -282,9 +282,13 @@ class KeyboardViewModelTest {
     @Test
     fun `swiping cycles through the built-in layouts`() = runTest(dispatcher) {
         viewModel.cycleLayout(1)
-        assertThat(viewModel.state.value.layoutType).isEqualTo(KeyboardLayoutType.QWERTZ)
+        assertThat(viewModel.state.value.layoutType).isEqualTo(KeyboardLayoutType.entries[1])
+        assertThat(viewModel.state.value.layoutType).isNotEqualTo(KeyboardLayoutType.QWERTY)
         viewModel.cycleLayout(-1)
         assertThat(viewModel.state.value.layoutType).isEqualTo(KeyboardLayoutType.QWERTY)
+        // ...and one step backwards wraps around to the last built-in layout.
+        viewModel.cycleLayout(-1)
+        assertThat(viewModel.state.value.layoutType).isEqualTo(KeyboardLayoutType.entries.last())
     }
 
     @Test
