@@ -51,7 +51,7 @@ jobs:
         shell: bash
         continue-on-error: true
         run: |
-          set +o pipefail
+          set +e +o pipefail
           {
             echo "### Kotlin / Gradle diagnostics"
             echo ""
@@ -80,7 +80,7 @@ jobs:
         shell: bash
         continue-on-error: true
         run: |
-          set +o pipefail
+          set +e +o pipefail
           for f in gradle-test.log gradle-assemble.log; do
             [[ -f "$f" ]] || continue
             grep -h -m2 -E "^e: |error: |> Task .* FAILED|What went wrong|Could not " "$f" 2>/dev/null \
@@ -216,6 +216,8 @@ jobs:
         if: always()
         shell: bash
         run: |
+          # Greps that find nothing must not fail the step (bash runs with -e).
+          set +e +o pipefail
           {
             echo "### Release build diagnostics"
             echo ""
