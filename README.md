@@ -8,6 +8,16 @@ Tab, Esc, F-key, arrow and clipboard action stays one tap away, but the app now 
 Compose, Material 3, Hilt, Room and DataStore instead of custom canvas views and
 `SharedPreferences`.
 
+## 7.1 — keyboard toggle, custom layouts, macros and a trackpad
+
+The ongoing notification is now a real **toggle** that shows or hides the keyboard
+even when nothing has focus (remote support, apps that draw their own UI), with a
+**type pad** fallback for hosts that have no text field at all. The keyboard gained
+an **opacity** slider, a **font** choice and **horizontal swipe** between layouts.
+Beyond the built-in layouts you can now build **whole-keyboard layouts** with
+per-key captions, widths and separate tap/long-press actions, record **macros**
+(taps *and* cursor movements) and drop a **trackpad** anywhere on the keyboard.
+
 ## 7.0.1 — "the keyboard never appears" fix
 
 If tapping a text field only produced a blinking cursor and the system eventually

@@ -15,7 +15,7 @@
     <string name="keyboard_size_landscape">Keyboard size (landscape)</string>
     <string name="key_borders">Key borders</string>
     <string name="notification_channel_name">Termboard</string>
-    <string name="notification_channel_description">Allow keyboard to be force-opened</string>
+    <string name="notification_channel_description">Show or hide the keyboard from anywhere</string>
     <string name="notification_action_open_keyboard">Open Termboard keyboard</string>
     <string name="notification_action_settings">Settings</string>
     <string name="notification_keyboard_visible">Keyboard shown — tap to hide</string>

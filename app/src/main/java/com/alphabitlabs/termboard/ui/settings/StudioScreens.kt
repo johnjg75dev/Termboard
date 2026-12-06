@@ -193,10 +193,13 @@ fun CustomLayoutsScreen(
                     "Macro studio",
                     "Record taps and cursor movements, then use them on any button",
                 ) { onMacros() }
-                NavRow(
-                    "Add a trackpad",
-                    "In the editor choose the Trackpad action for a key to get touch-driven cursor movement",
-                ) { studio.layouts.firstOrNull()?.let { onEdit(it.id) } }
+                Text(
+                    "Trackpad: in the editor, give a key the Trackpad action. Dragging then sends arrow " +
+                        "keys (cursor movement) and tapping sends Enter; the key can be any width.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
             }
         }
     }
@@ -538,6 +541,7 @@ fun MacroStudioScreen(vm: SettingsViewModel, onBack: () -> Unit) {
         theme = ui.theme,
         borders = ui.borders,
         fontSizeSp = ui.fontSize,
+        font = studio.font,
     )
 
     BackScaffold("Macro studio", onBack) { padding ->

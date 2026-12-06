@@ -56,11 +56,11 @@ val hasReleaseKeystore = releaseStoreFileObj != null &&
 
 val appVersionName = providers.gradleProperty("appVersionName").orNull
   ?.takeIf { it.isNotBlank() }
-  ?: "7.0.1-kotlin"
+  ?: "7.1.0-kotlin"
 val appVersionCode = providers.gradleProperty("appVersionCode").orNull
   ?.takeIf { it.isNotBlank() }
   ?.toInt()
-  ?: 101
+  ?: 110
 
 android {
   namespace = "com.alphabitlabs.termboard"
