@@ -19,6 +19,10 @@ data class KeyDefinition(
     val icon: KeyIcon? = null,
     val longPressOptions: List<String> = emptyList(),
     val contentDescription: String? = null,
+    /** Set for keys of a user-defined layout; takes priority over [code]. */
+    val action: KeyAction? = null,
+    /** Second function of a user-defined key, run on long-press. */
+    val longPressAction: KeyAction? = null,
 ) {
     val displayLabel: String get() = label
 }

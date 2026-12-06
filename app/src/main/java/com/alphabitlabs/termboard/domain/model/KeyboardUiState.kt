@@ -30,6 +30,13 @@ data class KeyboardUiState(
     val heightPercentLandscape: Int = 70,
     val fontSizeSp: Float = 18f,
     val oneHanded: Boolean = false,
+    /** 0.2f..1f — transparency of the keyboard panel and keys. */
+    val opacity: Float = 1f,
+    val font: KeyboardFont = KeyboardFont.MONOSPACE,
+    /** Active user-defined layout for the letters layer, if any. */
+    val customLayout: CustomLayout? = null,
+    val customLayouts: List<CustomLayout> = emptyList(),
+    val macros: List<Macro> = emptyList(),
 ) {
     val isShiftActive: Boolean get() = modifiers.shift
     val isCtrlActive: Boolean get() = modifiers.ctrl

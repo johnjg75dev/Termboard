@@ -56,6 +56,7 @@ fun KeyView(
     borders: Boolean,
     fontSizeSp: Float,
     preview: Boolean = false,
+    fontFamily: FontFamily = FontFamily.Monospace,
     modifier: Modifier = Modifier,
     onPress: () -> Unit,
     onLongPress: () -> Unit,
@@ -144,7 +145,7 @@ fun KeyView(
                         text = labelFor(key, shiftActive),
                         color = contentColor,
                         fontSize = fontSizeSp.sp,
-                        fontFamily = FontFamily.Monospace,
+                        fontFamily = fontFamily,
                         fontWeight = if (isModifierKey) FontWeight.SemiBold else FontWeight.Medium,
                         textAlign = TextAlign.Center,
                         maxLines = 2,
@@ -169,7 +170,7 @@ fun KeyView(
                     text = labelFor(key, shiftActive),
                     color = theme.foreground,
                     fontSize = (fontSizeSp + 6).sp,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = fontFamily,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                 )
             }
@@ -189,5 +190,7 @@ internal fun blend(base: Color, overlay: Color, overlayAlpha: Float = 0.3f): Col
     red = base.red * (1 - overlayAlpha) + overlay.red * overlayAlpha,
     green = base.green * (1 - overlayAlpha) + overlay.green * overlayAlpha,
     blue = base.blue * (1 - overlayAlpha) + overlay.blue * overlayAlpha,
-    alpha = 1f,
+    // Keep the base alpha so a translucent keyboard (opacity setting) stays
+    // translucent while a key is held down.
+    alpha = base.alpha,
 )

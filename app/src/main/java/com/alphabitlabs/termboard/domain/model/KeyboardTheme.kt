@@ -15,7 +15,25 @@ data class KeyboardTheme(
     val accent: Color,
     val isDark: Boolean,
 ) {
+    /**
+     * Same theme with the panel and key colours scaled towards transparent.
+     *
+     * Only the backgrounds are affected: captions stay fully opaque so a
+     * translucent keyboard is still readable over whatever is behind it.
+     */
+    fun withOpacity(opacity: Float): KeyboardTheme {
+        val alpha = opacity.coerceIn(MIN_OPACITY, 1f)
+        if (alpha >= 1f) return this
+        return copy(
+            background = background.copy(alpha = background.alpha * alpha),
+            keyBackground = keyBackground.copy(alpha = keyBackground.alpha * alpha),
+        )
+    }
+
     companion object {
+        /** Below this the keyboard is too faint to use. */
+        const val MIN_OPACITY = 0.2f
+
         val MaterialDark = KeyboardTheme(
             id = "material_dark",
             name = "Material Dark",

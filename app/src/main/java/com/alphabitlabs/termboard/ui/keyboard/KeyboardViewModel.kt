@@ -5,12 +5,18 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.alphabitlabs.termboard.data.repository.SettingsRepository
 import com.alphabitlabs.termboard.data.repository.SnippetRepository
+import com.alphabitlabs.termboard.domain.model.CustomLayout
+import com.alphabitlabs.termboard.domain.model.KeyAction
+import com.alphabitlabs.termboard.domain.model.KeyActionType
 import com.alphabitlabs.termboard.domain.model.KeyDefinition
 import com.alphabitlabs.termboard.domain.model.KeyboardLayer
 import com.alphabitlabs.termboard.domain.model.KeyboardLayoutType
 import com.alphabitlabs.termboard.domain.model.KeyboardTheme
 import com.alphabitlabs.termboard.domain.model.KeyboardUiState
+import com.alphabitlabs.termboard.domain.model.Macro
+import com.alphabitlabs.termboard.domain.model.MacroStepKind
 import com.alphabitlabs.termboard.domain.model.ModifierState
+import com.alphabitlabs.termboard.layout.CustomLayoutBuilder
 import com.alphabitlabs.termboard.layout.KeyCode
 import com.alphabitlabs.termboard.layout.Layouts
 import kotlinx.coroutines.flow.Flow
@@ -20,6 +26,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -43,6 +50,8 @@ class KeyboardViewModel(
     var clipboardReader: (() -> String?)? = null
 
     private var layoutType = KeyboardLayoutType.QWERTY
+    private var activeCustomLayoutId = ""
+    private var customLayouts: List<CustomLayout> = emptyList()
     private var topRowActions = false
     private var symbolsMain = "`1234567890-="
     private var symbolsMain2 = ""
@@ -66,6 +75,24 @@ class KeyboardViewModel(
         settings.fontSize.collectInto { v -> update { copy(fontSizeSp = v) } }
         settings.oneHanded.collectInto { v -> update { copy(oneHanded = v) } }
         settings.topRowActions.collectInto { v -> topRowActions = v; rebuild() }
+        settings.keyboardOpacity.collectInto { v -> update { copy(opacity = v) } }
+        settings.keyboardFont.collectInto { v -> update { copy(font = v) } }
+        settings.macros.collectInto { list -> update { copy(macros = list) } }
+        settings.customLayouts.collectInto { list ->
+            customLayouts = list
+            val resolved = _state.value.customLayout?.let { active -> list.firstOrNull { it.id == active.id } }
+                ?: list.firstOrNull { it.id == activeCustomLayoutId }
+            update { copy(customLayouts = list, customLayout = resolved) }
+            rebuild()
+        }
+        settings.activeCustomLayoutId.collectInto { id ->
+            activeCustomLayoutId = id
+            val resolved = customLayouts.firstOrNull { it.id == id }
+            if (_state.value.customLayout?.id != resolved?.id) {
+                update { copy(customLayout = resolved) }
+                rebuild()
+            }
+        }
         settings.symbolsMain.collectInto { v -> symbolsMain = v; rebuild() }
         settings.symbolsMain2.collectInto { v -> symbolsMain2 = v; rebuild() }
         settings.symbolsMainBottom.collectInto { v -> symbolsMainBottom = v; rebuild() }
@@ -96,6 +123,13 @@ class KeyboardViewModel(
     }
 
     fun onKey(key: KeyDefinition) {
+        // Keys of a user-defined layout carry their own action (text, special
+        // key, modifier, macro, layout switch or trackpad) and bypass the
+        // built-in key code handling entirely.
+        key.action?.let { action ->
+            runAction(action)
+            return
+        }
         when (key.code) {
             KeyCode.SHIFT -> toggleShift()
             KeyCode.CTRL -> toggleCtrl()
@@ -125,6 +159,10 @@ class KeyboardViewModel(
 
     /** Long-press: locks modifiers, opens the numeric pad, hides keyboard, IME picker. */
     fun onKeyLongPress(key: KeyDefinition) {
+        key.longPressAction?.let { action ->
+            runAction(action)
+            return
+        }
         when (key.code) {
             KeyCode.EMOJI -> showLayer(KeyboardLayer.CLIPBOARD)
             KeyCode.SHIFT -> update {
@@ -184,7 +222,14 @@ class KeyboardViewModel(
     fun rebuild() {
         val current = _state.value
         val top = Layouts.topRow(topRowActions)
-        val rows = when (current.layer) {
+        // A custom layout *is* the whole keyboard, so it replaces the built-in
+        // letter rows (top row included). Symbol, clipboard, emoji and numeric
+        // layers keep their own pads and fall back to the custom layout when the
+        // user returns to the letters.
+        val custom = current.customLayout?.takeIf { current.layer == KeyboardLayer.NORMAL }
+        val rows = if (custom != null) {
+            CustomLayoutBuilder.build(custom)
+        } else when (current.layer) {
             KeyboardLayer.NORMAL -> listOf(top) +
                 Layouts.normalLayout(layoutType, symbolsMain, symbolsMain2, symbolsMainBottom)
             KeyboardLayer.SYMBOL -> listOf(top) +
@@ -195,6 +240,90 @@ class KeyboardViewModel(
             KeyboardLayer.EMOJI -> listOf(top) + Layouts.emojiLayout(current.recentEmoji)
         }
         update { copy(rows = rows) }
+    }
+
+    /**
+     * Executes a custom-key action.
+     *
+     * `KEY` actions go through the same [KeyboardEvent.KeyPressed] path as the
+     * built-in keys, which is what lets macros and custom buttons move the
+     * cursor (arrows, Home/End, Page Up/Down) and not just type text.
+     */
+    fun runAction(action: KeyAction) {
+        when (action.type) {
+            KeyActionType.NONE -> Unit
+            KeyActionType.TEXT -> if (action.value.isNotEmpty()) {
+                _events.tryEmit(KeyboardEvent.CommitText(action.value))
+                update { copy(modifiers = modifiers.consumeShift().consumeCtrl()) }
+            }
+            KeyActionType.KEY -> {
+                val code = action.value.toIntOrNull() ?: return
+                _events.tryEmit(KeyboardEvent.KeyPressed(KeyDefinition(code = code), _state.value.modifiers))
+                update { copy(modifiers = modifiers.consumeShift().consumeCtrl()) }
+            }
+            KeyActionType.MODIFIER -> when (action.value.lowercase()) {
+                "shift" -> toggleShift()
+                "ctrl" -> toggleCtrl()
+            }
+            KeyActionType.MACRO -> playMacro(_state.value.macros.firstOrNull { it.id == action.value })
+            KeyActionType.NEXT_LAYOUT -> cycleLayout(1)
+            KeyActionType.PREV_LAYOUT -> cycleLayout(-1)
+            // Taps on the trackpad are delivered by TouchpadKey itself.
+            KeyActionType.TOUCHPAD -> Unit
+        }
+    }
+
+    /** Replays a recorded macro: text steps commit, key steps press, pauses wait. */
+    fun playMacro(macro: Macro?) {
+        if (macro == null || macro.steps.isEmpty()) return
+        viewModelScope.launch {
+            macro.steps.forEach { step ->
+                if (step.delayMs > 0) delay(step.delayMs.toLong())
+                when (step.kind) {
+                    MacroStepKind.TEXT -> if (step.value.isNotEmpty()) {
+                        _events.tryEmit(KeyboardEvent.CommitText(step.value))
+                    }
+                    MacroStepKind.KEY -> step.value.toIntOrNull()?.let { code ->
+                        _events.tryEmit(KeyboardEvent.KeyPressed(KeyDefinition(code = code), ModifierState()))
+                    }
+                    MacroStepKind.PAUSE -> Unit
+                }
+            }
+        }
+    }
+
+    /**
+     * Switches to the next (or previous) keyboard layout: the built-in layouts
+     * and the user's custom layouts form one ring, so a horizontal swipe on the
+     * keyboard reaches everything.
+     */
+    fun cycleLayout(direction: Int) {
+        if (direction == 0) return
+        val builtIns = KeyboardLayoutType.entries
+        val customs = _state.value.customLayouts
+        val total = builtIns.size + customs.size
+        if (total == 0) return
+
+        val currentIndex = _state.value.customLayout?.let { active ->
+            customs.indexOfFirst { it.id == active.id }.takeIf { it >= 0 }?.plus(builtIns.size)
+        } ?: builtIns.indexOf(_state.value.layoutType).coerceAtLeast(0)
+
+        val next = ((currentIndex + direction) % total + total) % total
+        if (next < builtIns.size) {
+            val type = builtIns[next]
+            activeCustomLayoutId = ""
+            update { copy(layoutType = type, customLayout = null, layer = KeyboardLayer.NORMAL, modifiers = ModifierState()) }
+            viewModelScope.launch {
+                settings.setActiveCustomLayout("")
+                settings.setLayout(type)
+            }
+        } else {
+            val layout = customs[next - builtIns.size]
+            activeCustomLayoutId = layout.id
+            update { copy(customLayout = layout, layer = KeyboardLayer.NORMAL, modifiers = ModifierState()) }
+            viewModelScope.launch { settings.setActiveCustomLayout(layout.id) }
+        }
+        rebuild()
     }
 
     private inline fun update(block: KeyboardUiState.() -> KeyboardUiState) {

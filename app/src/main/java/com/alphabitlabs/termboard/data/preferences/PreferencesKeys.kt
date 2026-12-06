@@ -38,4 +38,19 @@ object PreferencesKeys {
 
     /** Recently used emoji, most recent first (unit-separator delimited). */
     val RECENT_EMOJI = stringPreferencesKey("recent_emoji")
+
+    /** Keyboard panel transparency, 0.2f..1f. */
+    val KEYBOARD_OPACITY = floatPreferencesKey("keyboard_opacity")
+
+    /** Key caption typeface id, see [com.alphabitlabs.termboard.domain.model.KeyboardFont]. */
+    val KEYBOARD_FONT = stringPreferencesKey("keyboard_font")
+
+    /** Serialised user-defined layouts, see CustomLayoutCodec. */
+    val CUSTOM_LAYOUTS = stringPreferencesKey("custom_layouts")
+
+    /** Serialised macros, see MacroCodec. */
+    val MACROS = stringPreferencesKey("macros")
+
+    /** Id of the user-defined layout currently used for the letters layer. */
+    val ACTIVE_CUSTOM_LAYOUT = stringPreferencesKey("active_custom_layout")
 }

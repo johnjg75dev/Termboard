@@ -44,6 +44,34 @@ Also new in 7.0.1:
 * New editor sessions no longer inherit latched Shift/Ctrl, and switching layers
   clears a stale long-press alternates strip.
 
+Also new in 7.1:
+
+* **Keyboard toggle notification** — the ongoing notification is now a real
+  toggle: tapping it (or its *Show*/*Hide* action) shows or hides the keyboard
+  without needing a focused text field, which is the remote-support case where
+  the app you are controlling has no field to tap. With no editor attached it
+  opens the *Type pad* instead, so there is always somewhere to type and copy
+  from. Turn it on under *Power user → Keyboard toggle notification* (Android 13+
+  asks for the notification permission at that point).
+* **Keyboard opacity** — fade the panel and key backgrounds from 100% down to
+  20% while captions stay fully opaque. The IME window is made translucent so a
+  faded keyboard actually shows the app behind it.
+* **Font selection** — monospace, sans serif, serif, cursive or the system
+  typeface for every caption on the keyboard.
+* **Swipe to change layout** — a horizontal swipe across the keyboard cycles
+  through the six built-in layouts *and* any custom layouts you created.
+* **Custom whole-keyboard layouts** — build your own keyboard from scratch:
+  per-key **caption**, per-key **width**, and separate **tap** and
+  **long-press** actions. Actions cover text, every special key (arrows, Tab,
+  Enter, Home/End, PgUp/PgDn, clipboard ops, F-keys), Shift/Ctrl, macros, next/
+  previous layout and a **trackpad**.
+* **Macro studio** — record taps *and cursor movements* on a preview keyboard,
+  save the sequence, then bind it to any custom key. Replay sends real key
+  events, so recorded arrows move the cursor exactly like pressing them.
+* **Trackpad key** — drag to send arrow keys (one press per ~22 dp of travel),
+  tap to send Enter. It is a normal key of a custom layout, so it can be any
+  width.
+
 ## Why a rewrite
 
 | CodeBoard 6.0.3 (Java) | Termboard 7.0 (Kotlin) |
@@ -75,8 +103,15 @@ modifiers, backspace, space and enter still in reach.
 Solarized, Monokai) plus custom background/foreground colors.
 
 **Comfort** — sound, vibration length, popup previews, key borders, portrait/landscape
-height, font size, one-handed mode, numeric layer that appears automatically for number
-fields, auto-paired brackets and quotes.
+height, font size, font family, keyboard opacity, one-handed mode, numeric layer that
+appears automatically for number fields, auto-paired brackets and quotes.
+
+**Custom layouts** — a custom layout replaces the letter rows entirely with your own
+buttons (caption, width, tap action, long-press action). Layouts and macros are stored
+as compact text in DataStore, so they survive updates without a database migration.
+
+**Type pad** — a full-screen text field for hosts that have no text field at all:
+type, *Copy all*, paste back. Reachable from the notification and the settings screen.
 
 ## Build
 

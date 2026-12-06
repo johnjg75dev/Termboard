@@ -1,22 +1,29 @@
 package com.alphabitlabs.termboard
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.alphabitlabs.termboard.ui.settings.AboutScreen
-import com.alphabitlabs.termboard.ui.settings.SetupScreen
+import com.alphabitlabs.termboard.ui.settings.CustomLayoutEditorScreen
+import com.alphabitlabs.termboard.ui.settings.CustomLayoutsScreen
+import com.alphabitlabs.termboard.ui.settings.MacroStudioScreen
 import com.alphabitlabs.termboard.ui.settings.SettingsScreen
 import com.alphabitlabs.termboard.ui.settings.SettingsViewModel
+import com.alphabitlabs.termboard.ui.settings.SetupScreen
 import com.alphabitlabs.termboard.ui.settings.SnippetsScreen
 import com.alphabitlabs.termboard.ui.settings.SymbolsScreen
 import com.alphabitlabs.termboard.ui.settings.ThemeScreen
+import com.alphabitlabs.termboard.ui.settings.TypePadScreen
 import com.alphabitlabs.termboard.ui.theme.TermboardTheme
 import dagger.hilt.android.AndroidEntryPoint
 
@@ -24,17 +31,31 @@ import dagger.hilt.android.AndroidEntryPoint
 class MainActivity : ComponentActivity() {
 
     companion object {
+        /** Legacy extra: open the type pad so the keyboard can be shown. */
         const val EXTRA_OPEN_KEYBOARD = "com.alphabitlabs.termboard.OPEN_KEYBOARD"
+
+        /** Open the type pad — used when the host app has no text field to focus. */
+        const val EXTRA_OPEN_TYPEPAD = "com.alphabitlabs.termboard.OPEN_TYPEPAD"
     }
+
+    /** Set by the notification / IME; consumed by the composable once navigation exists. */
+    private val openTypePad = mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        openTypePad.value = wantsTypePad(intent)
         setContent {
             val vm: SettingsViewModel = viewModel()
             val ui by vm.uiState.collectAsStateWithLifecycle()
             TermboardTheme(darkTheme = ui.darkTheme) {
                 val nav = rememberNavController()
+                LaunchedEffect(openTypePad.value) {
+                    if (openTypePad.value) {
+                        openTypePad.value = false
+                        if (nav.currentDestination?.route != "typepad") nav.navigate("typepad")
+                    }
+                }
                 NavHost(navController = nav, startDestination = "settings") {
                     composable("settings") {
                         SettingsScreen(vm = vm, onNavigate = { nav.navigate(it) })
@@ -43,16 +64,36 @@ class MainActivity : ComponentActivity() {
                     composable("themes") { ThemeScreen(vm = vm, onBack = { nav.popBackStack() }) }
                     composable("symbols") { SymbolsScreen(vm = vm, onBack = { nav.popBackStack() }) }
                     composable("snippets") { SnippetsScreen(vm = vm, onBack = { nav.popBackStack() }) }
+                    composable("typepad") { TypePadScreen(onBack = { nav.popBackStack() }) }
+                    composable("layouts") {
+                        CustomLayoutsScreen(
+                            vm = vm,
+                            onBack = { nav.popBackStack() },
+                            onEdit = { id -> nav.navigate("layoutEditor/$id") },
+                            onMacros = { nav.navigate("macros") },
+                        )
+                    }
+                    composable("layoutEditor/{layoutId}") { entry ->
+                        CustomLayoutEditorScreen(
+                            layoutId = entry.arguments?.getString("layoutId").orEmpty(),
+                            vm = vm,
+                            onBack = { nav.popBackStack() },
+                        )
+                    }
+                    composable("macros") { MacroStudioScreen(vm = vm, onBack = { nav.popBackStack() }) }
                     composable("about") { AboutScreen(onBack = { nav.popBackStack() }) }
                 }
             }
         }
-        if (intent?.getBooleanExtra(EXTRA_OPEN_KEYBOARD, false) == true) {
-            // Launched from the ongoing notification: ask the system to show the IME.
-            window.decorView.post {
-                val imm = getSystemService(INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
-                imm?.showSoftInput(window.decorView, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
-            }
-        }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (wantsTypePad(intent)) openTypePad.value = true
+    }
+
+    private fun wantsTypePad(intent: Intent?): Boolean =
+        intent?.getBooleanExtra(EXTRA_OPEN_TYPEPAD, false) == true ||
+            intent?.getBooleanExtra(EXTRA_OPEN_KEYBOARD, false) == true
 }

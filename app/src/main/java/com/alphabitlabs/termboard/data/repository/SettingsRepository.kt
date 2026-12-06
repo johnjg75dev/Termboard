@@ -1,9 +1,14 @@
 package com.alphabitlabs.termboard.data.repository
 
+import com.alphabitlabs.termboard.data.codec.CustomLayoutCodec
+import com.alphabitlabs.termboard.data.codec.MacroCodec
 import com.alphabitlabs.termboard.data.preferences.KeyboardPreferences
+import com.alphabitlabs.termboard.domain.model.CustomLayout
+import com.alphabitlabs.termboard.domain.model.KeyboardFont
 import com.alphabitlabs.termboard.domain.model.KeyboardLayoutType
 import com.alphabitlabs.termboard.domain.model.KeyboardSettings
 import com.alphabitlabs.termboard.domain.model.KeyboardTheme
+import com.alphabitlabs.termboard.domain.model.Macro
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
@@ -37,6 +42,19 @@ class SettingsRepository(private val prefs: KeyboardPreferences) {
     val symbolsSym2: Flow<String> = prefs.symbolsSym2
     val symbolsSym3: Flow<String> = prefs.symbolsSym3
     val symbolsSym4: Flow<String> = prefs.symbolsSym4
+
+    val keyboardOpacity: Flow<Float> = prefs.keyboardOpacity
+    val keyboardFont: Flow<KeyboardFont> = prefs.keyboardFont.map { KeyboardFont.fromId(it) }
+
+    /** User-defined whole-keyboard layouts, in the order the user created them. */
+    val customLayouts: Flow<List<CustomLayout>> =
+        prefs.customLayouts.map { CustomLayoutCodec.decode(it) }
+
+    /** Recorded macros, addressable by id from custom keys. */
+    val macros: Flow<List<Macro>> = prefs.macros.map { MacroCodec.decode(it) }
+
+    /** Id of the custom layout in use for the letters layer ("" = built-in layout). */
+    val activeCustomLayoutId: Flow<String> = prefs.activeCustomLayout
 
     /** Recently used emoji, most recent first (persisted, never larger than the row). */
     val recentEmoji: Flow<List<String>> = prefs.recentEmoji.map { raw ->
@@ -95,6 +113,13 @@ class SettingsRepository(private val prefs: KeyboardPreferences) {
     suspend fun setSymbolsSym2(v: String) = prefs.setSymbolsSym2(v)
     suspend fun setSymbolsSym3(v: String) = prefs.setSymbolsSym3(v)
     suspend fun setSymbolsSym4(v: String) = prefs.setSymbolsSym4(v)
+    suspend fun setKeyboardOpacity(v: Float) =
+        prefs.setKeyboardOpacity(v.coerceIn(KeyboardTheme.MIN_OPACITY, 1f))
+    suspend fun setKeyboardFont(v: KeyboardFont) = prefs.setKeyboardFont(v.id)
+    suspend fun setCustomLayouts(layouts: List<CustomLayout>) =
+        prefs.setCustomLayouts(CustomLayoutCodec.encode(layouts))
+    suspend fun setMacros(macros: List<Macro>) = prefs.setMacros(MacroCodec.encode(macros))
+    suspend fun setActiveCustomLayout(id: String) = prefs.setActiveCustomLayout(id)
 
     /** Moves [emoji] to the front of the recents row, keeping it duplicate-free. */
     suspend fun addRecentEmoji(emoji: String) {

@@ -5,9 +5,18 @@ import com.alphabitlabs.termboard.data.db.SnippetDao
 import com.alphabitlabs.termboard.data.preferences.KeyboardPreferences
 import com.alphabitlabs.termboard.data.repository.SettingsRepository
 import com.alphabitlabs.termboard.data.repository.SnippetRepository
+import com.alphabitlabs.termboard.data.codec.CustomLayoutCodec
+import com.alphabitlabs.termboard.data.codec.MacroCodec
+import com.alphabitlabs.termboard.domain.model.CustomKey
+import com.alphabitlabs.termboard.domain.model.CustomLayout
+import com.alphabitlabs.termboard.domain.model.KeyAction
+import com.alphabitlabs.termboard.domain.model.KeyActionType
 import com.alphabitlabs.termboard.domain.model.KeyDefinition
 import com.alphabitlabs.termboard.domain.model.KeyboardLayer
 import com.alphabitlabs.termboard.domain.model.KeyboardLayoutType
+import com.alphabitlabs.termboard.domain.model.Macro
+import com.alphabitlabs.termboard.domain.model.MacroStep
+import com.alphabitlabs.termboard.domain.model.MacroStepKind
 import com.alphabitlabs.termboard.layout.KeyCode
 import com.alphabitlabs.termboard.ui.keyboard.KeyboardEvent
 import com.alphabitlabs.termboard.ui.keyboard.KeyboardViewModel
@@ -65,6 +74,11 @@ class KeyboardViewModelTest {
         every { prefs.symbolsSym3 } returns flowOf("")
         every { prefs.symbolsSym4 } returns flowOf("")
         every { prefs.recentEmoji } returns flowOf("")
+        every { prefs.keyboardOpacity } returns flowOf(1f)
+        every { prefs.keyboardFont } returns flowOf("monospace")
+        every { prefs.customLayouts } returns flowOf("")
+        every { prefs.macros } returns flowOf("")
+        every { prefs.activeCustomLayout } returns flowOf("")
 
         settings = SettingsRepository(prefs)
 
@@ -188,6 +202,131 @@ class KeyboardViewModelTest {
         assertThat(viewModel.state.value.modifiers.ctrl).isTrue()
         viewModel.resetTransientState()
         assertThat(viewModel.state.value.modifiers.ctrl).isFalse()
+    }
+
+
+    /** Builds a view model whose settings resolve the given stored values. */
+    private fun viewModelWith(customLayouts: String, active: String = "", macros: String = ""): KeyboardViewModel {
+        every { prefs.customLayouts } returns flowOf(customLayouts)
+        every { prefs.activeCustomLayout } returns flowOf(active)
+        every { prefs.macros } returns flowOf(macros)
+        return KeyboardViewModel(SettingsRepository(prefs), snippets)
+    }
+
+    private fun trackpad(text: String) = CustomLayout(
+        id = "layout_test",
+        name = "Test",
+        rows = listOf(
+            listOf(CustomKey.text("A", text), CustomKey.key("←", KeyCode.ARROW_LEFT)),
+        ),
+    )
+
+    @Test
+    fun `active custom layout replaces the letter rows`() = runTest(dispatcher) {
+        val layout = trackpad("hi")
+        val vm = viewModelWith(
+            customLayouts = CustomLayoutCodec.encode(listOf(layout)),
+            active = layout.id,
+        )
+        assertThat(vm.state.value.customLayout?.id).isEqualTo(layout.id)
+        assertThat(vm.state.value.rows).hasSize(1)
+        assertThat(vm.state.value.rows[0][0].label).isEqualTo("A")
+    }
+
+    @Test
+    fun `custom text key commits its text`() = runTest(dispatcher) {
+        val layout = trackpad("hi")
+        val vm = viewModelWith(
+            customLayouts = CustomLayoutCodec.encode(listOf(layout)),
+            active = layout.id,
+        )
+        vm.events.test {
+            vm.onKey(vm.state.value.rows[0][0])
+            assertThat(awaitItem()).isEqualTo(KeyboardEvent.CommitText("hi"))
+        }
+    }
+
+    @Test
+    fun `custom long-press action runs instead of the tap action`() = runTest(dispatcher) {
+        val key = CustomKey(
+            label = "A",
+            action = KeyAction.text("tap"),
+            longPressAction = KeyAction.key(KeyCode.ARROW_UP),
+        )
+        val layout = CustomLayout("layout_lp", "LP", listOf(listOf(key)))
+        val vm = viewModelWith(
+            customLayouts = CustomLayoutCodec.encode(listOf(layout)),
+            active = layout.id,
+        )
+        vm.events.test {
+            vm.onKeyLongPress(vm.state.value.rows[0][0])
+            val event = awaitItem()
+            assertThat(event).isInstanceOf(KeyboardEvent.KeyPressed::class.java)
+            assertThat((event as KeyboardEvent.KeyPressed).key.code).isEqualTo(KeyCode.ARROW_UP)
+        }
+    }
+
+    @Test
+    fun `numeric fields fall back to the numeric pad`() = runTest(dispatcher) {
+        val layout = trackpad("hi")
+        val vm = viewModelWith(
+            customLayouts = CustomLayoutCodec.encode(listOf(layout)),
+            active = layout.id,
+        )
+        vm.onEditorInputType(android.text.InputType.TYPE_CLASS_NUMBER)
+        assertThat(vm.state.value.layer).isEqualTo(KeyboardLayer.NUMERIC)
+        vm.onEditorInputType(android.text.InputType.TYPE_CLASS_TEXT)
+        assertThat(vm.state.value.rows[0][0].label).isEqualTo("A")
+    }
+
+    @Test
+    fun `swiping cycles through the built-in layouts`() = runTest(dispatcher) {
+        viewModel.cycleLayout(1)
+        assertThat(viewModel.state.value.layoutType).isEqualTo(KeyboardLayoutType.QWERTZ)
+        viewModel.cycleLayout(-1)
+        assertThat(viewModel.state.value.layoutType).isEqualTo(KeyboardLayoutType.QWERTY)
+    }
+
+    @Test
+    fun `swiping past the built-in layouts reaches custom ones`() = runTest(dispatcher) {
+        val layout = trackpad("hi")
+        val vm = viewModelWith(
+            customLayouts = CustomLayoutCodec.encode(listOf(layout)),
+        )
+        repeat(KeyboardLayoutType.entries.size) { vm.cycleLayout(1) }
+        assertThat(vm.state.value.customLayout?.id).isEqualTo(layout.id)
+        vm.cycleLayout(1)
+        assertThat(vm.state.value.customLayout).isNull()
+        assertThat(vm.state.value.layoutType).isEqualTo(KeyboardLayoutType.QWERTY)
+    }
+
+    @Test
+    fun `macro replays text and cursor steps in order`() = runTest(dispatcher) {
+        val macro = Macro(
+            id = "macro_1",
+            name = "Move",
+            steps = listOf(
+                MacroStep(MacroStepKind.TEXT, "ab"),
+                MacroStep(MacroStepKind.KEY, KeyCode.ARROW_LEFT.toString()),
+                MacroStep(MacroStepKind.KEY, KeyCode.ENTER.toString()),
+            ),
+        )
+        val vm = viewModelWith(customLayouts = "", macros = MacroCodec.encode(listOf(macro)))
+        vm.events.test {
+            vm.playMacro(macro)
+            assertThat(awaitItem()).isEqualTo(KeyboardEvent.CommitText("ab"))
+            assertThat((awaitItem() as KeyboardEvent.KeyPressed).key.code).isEqualTo(KeyCode.ARROW_LEFT)
+            assertThat((awaitItem() as KeyboardEvent.KeyPressed).key.code).isEqualTo(KeyCode.ENTER)
+        }
+    }
+
+    @Test
+    fun `keyboard font and opacity come from settings`() = runTest(dispatcher) {
+        every { prefs.keyboardOpacity } returns flowOf(0.6f)
+        every { prefs.keyboardFont } returns flowOf("serif")
+        val vm = KeyboardViewModel(SettingsRepository(prefs), snippets)
+        assertThat(vm.state.value.opacity).isEqualTo(0.6f)
+        assertThat(vm.state.value.font).isEqualTo(com.alphabitlabs.termboard.domain.model.KeyboardFont.SERIF)
     }
 
     @Test
