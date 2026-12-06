@@ -1,5 +1,8 @@
 package com.alphabitlabs.termboard.ime
 
+import android.content.Intent
+import android.graphics.PixelFormat
+import android.graphics.drawable.ColorDrawable
 import android.inputmethodservice.InputMethodService
 import android.view.View
 import android.view.ViewGroup
@@ -22,6 +25,7 @@ import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import com.alphabitlabs.termboard.MainActivity
 import com.alphabitlabs.termboard.data.repository.SettingsRepository
 import com.alphabitlabs.termboard.data.repository.SnippetRepository
 import com.alphabitlabs.termboard.di.ImeEntryPoint
@@ -73,7 +77,17 @@ class TermboardIME : InputMethodService(), LifecycleOwner, ViewModelStoreOwner,
     override val viewModelStore: ViewModelStore get() = store
     override val savedStateRegistry: SavedStateRegistry get() = savedStateController.savedStateRegistry
 
+    companion object {
+        /** Notification tap / action: hide the keyboard if it is up, show it if it is down. */
+        const val ACTION_TOGGLE_KEYBOARD = "com.alphabitlabs.termboard.action.TOGGLE_KEYBOARD"
+        const val ACTION_SHOW_KEYBOARD = "com.alphabitlabs.termboard.action.SHOW_KEYBOARD"
+        const val ACTION_HIDE_KEYBOARD = "com.alphabitlabs.termboard.action.HIDE_KEYBOARD"
+    }
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    /** Mirrors the `notification` preference; the toggle lives in the IME so it can act directly. */
+    private var notificationEnabled = false
 
     private val settings: SettingsRepository by lazy {
         EntryPointAccessors.fromApplication(applicationContext, ImeEntryPoint::class.java)
@@ -119,8 +133,8 @@ class TermboardIME : InputMethodService(), LifecycleOwner, ViewModelStoreOwner,
         }
         scope.launch {
             settings.notification.collect { enabled ->
-                if (enabled) TermboardNotification.show(this@TermboardIME)
-                else TermboardNotification.hide(this@TermboardIME)
+                notificationEnabled = enabled
+                refreshNotification(keyboardVisible = isInputViewShown)
             }
         }
         scope.launch { snippets.seedDefaultsIfEmpty() }
@@ -142,6 +156,7 @@ class TermboardIME : InputMethodService(), LifecycleOwner, ViewModelStoreOwner,
                         onKey = viewModel::onKey,
                         onLongPress = viewModel::onKeyLongPress,
                         onLongPressOption = viewModel::onLongPressOption,
+                        onCycleLayout = viewModel::cycleLayout,
                     )
                 }
             }
@@ -159,6 +174,10 @@ class TermboardIME : InputMethodService(), LifecycleOwner, ViewModelStoreOwner,
             ),
         )
         inputView = composeView
+        // Transparency for the keyboard-opacity setting: the IME window must be
+        // translucent, otherwise its own background would hide the app behind a
+        // faded keyboard.
+        applyWindowTranslucency()
         installViewTreeOwners(host)
         host.addOnAttachStateChangeListener(
             object : View.OnAttachStateChangeListener {
@@ -202,12 +221,15 @@ class TermboardIME : InputMethodService(), LifecycleOwner, ViewModelStoreOwner,
     override fun onWindowShown() {
         super.onWindowShown()
         installViewTreeOwners()
+        applyWindowTranslucency()
         lifecycleRegistry.currentState = Lifecycle.State.RESUMED
+        refreshNotification(keyboardVisible = true)
     }
 
     override fun onWindowHidden() {
         lifecycleRegistry.currentState = Lifecycle.State.STARTED
         super.onWindowHidden()
+        refreshNotification(keyboardVisible = false)
     }
 
     /**
@@ -218,6 +240,60 @@ class TermboardIME : InputMethodService(), LifecycleOwner, ViewModelStoreOwner,
      * looks exactly like "tapping a field does nothing". Termboard is a terminal
      * keyboard: the soft keyboard is the point, so it always wins.
      */
+    /**
+     * The notification's PendingIntents target this service, so the toggle works
+     * even when nothing has focus: the service is already running whenever the
+     * keyboard is enabled as the system IME.
+     */
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_TOGGLE_KEYBOARD -> toggleKeyboard()
+            ACTION_SHOW_KEYBOARD -> showKeyboard()
+            ACTION_HIDE_KEYBOARD -> requestHideSelf(0)
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun toggleKeyboard() {
+        if (isInputViewShown) requestHideSelf(0) else showKeyboard()
+    }
+
+    /**
+     * Shows the keyboard. With an editor connected this is a normal self-show;
+     * without one (remote support, a host app with no text field) there is nothing
+     * for the IME to attach to, so the type pad is opened instead — it gives the
+     * user a place to type and copy text from.
+     */
+    private fun showKeyboard() {
+        if (currentInputConnection != null) {
+            requestShowSelf(InputMethodManager.SHOW_IMPLICIT)
+        } else {
+            startActivity(
+                Intent(this, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    .putExtra(MainActivity.EXTRA_OPEN_TYPEPAD, true),
+            )
+        }
+    }
+
+    private fun refreshNotification(keyboardVisible: Boolean) {
+        if (notificationEnabled) {
+            TermboardNotification.show(this, keyboardVisible)
+        }
+    }
+
+    /**
+     * Makes the IME window translucent so the opacity setting can fade the panel
+     * instead of painting an opaque rectangle over the app.
+     */
+    private fun applyWindowTranslucency() {
+        val window = window?.window ?: return
+        window.setFormat(PixelFormat.TRANSLUCENT)
+        window.setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
+        @Suppress("DEPRECATION")
+        window.setDimAmount(0f)
+    }
+
     override fun onEvaluateInputViewShown(): Boolean = true
 
     override fun onEvaluateFullscreenMode(): Boolean = false

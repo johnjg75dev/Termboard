@@ -47,6 +47,12 @@ class KeyboardPreferences(private val context: Context) {
 
     val recentEmoji: Flow<String> = flow(PreferencesKeys.RECENT_EMOJI, "")
 
+    val keyboardOpacity: Flow<Float> = flow(PreferencesKeys.KEYBOARD_OPACITY, 1f)
+    val keyboardFont: Flow<String> = flow(PreferencesKeys.KEYBOARD_FONT, "monospace")
+    val customLayouts: Flow<String> = flow(PreferencesKeys.CUSTOM_LAYOUTS, "")
+    val macros: Flow<String> = flow(PreferencesKeys.MACROS, "")
+    val activeCustomLayout: Flow<String> = flow(PreferencesKeys.ACTIVE_CUSTOM_LAYOUT, "")
+
     private fun <T> flow(key: androidx.datastore.preferences.core.Preferences.Key<T>, default: T): Flow<T> =
         context.dataStore.data.map { it[key] ?: default }
 
@@ -80,6 +86,11 @@ class KeyboardPreferences(private val context: Context) {
     suspend fun setSymbolsSym3(v: String) = edit(PreferencesKeys.SYMBOLS_SYM_3, v)
     suspend fun setSymbolsSym4(v: String) = edit(PreferencesKeys.SYMBOLS_SYM_4, v)
     suspend fun setRecentEmoji(v: String) = edit(PreferencesKeys.RECENT_EMOJI, v)
+    suspend fun setKeyboardOpacity(v: Float) = edit(PreferencesKeys.KEYBOARD_OPACITY, v)
+    suspend fun setKeyboardFont(v: String) = edit(PreferencesKeys.KEYBOARD_FONT, v)
+    suspend fun setCustomLayouts(v: String) = edit(PreferencesKeys.CUSTOM_LAYOUTS, v)
+    suspend fun setMacros(v: String) = edit(PreferencesKeys.MACROS, v)
+    suspend fun setActiveCustomLayout(v: String) = edit(PreferencesKeys.ACTIVE_CUSTOM_LAYOUT, v)
 
     suspend fun resetAllToDefault() {
         context.dataStore.edit { it.clear() }

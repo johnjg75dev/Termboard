@@ -4,13 +4,19 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.alphabitlabs.termboard.data.repository.SettingsRepository
 import com.alphabitlabs.termboard.data.repository.SnippetRepository
+import com.alphabitlabs.termboard.domain.model.CustomKey
+import com.alphabitlabs.termboard.domain.model.CustomLayout
+import com.alphabitlabs.termboard.domain.model.KeyboardFont
 import com.alphabitlabs.termboard.domain.model.KeyboardLayoutType
 import com.alphabitlabs.termboard.domain.model.KeyboardTheme
+import com.alphabitlabs.termboard.domain.model.Macro
+import com.alphabitlabs.termboard.domain.model.MacroStep
 import com.alphabitlabs.termboard.domain.model.Snippet
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -42,6 +48,15 @@ data class SettingsUiState(
 ) {
     val darkTheme: Boolean get() = theme.isDark
 }
+
+/** State of the custom-layout / macro / look settings screens. */
+data class StudioUiState(
+    val layouts: List<CustomLayout> = emptyList(),
+    val macros: List<Macro> = emptyList(),
+    val activeLayoutId: String = "",
+    val opacity: Float = 1f,
+    val font: KeyboardFont = KeyboardFont.MONOSPACE,
+)
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
@@ -80,6 +95,16 @@ class SettingsViewModel @Inject constructor(
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsUiState())
 
+    val studioState: StateFlow<StudioUiState> = combine(
+        settings.customLayouts,
+        settings.macros,
+        settings.activeCustomLayoutId,
+        settings.keyboardOpacity,
+        settings.keyboardFont,
+    ) { layouts, macros, activeId, opacity, font ->
+        StudioUiState(layouts, macros, activeId, opacity, font)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), StudioUiState())
+
     init {
         viewModelScope.launch { snippetRepository.seedDefaultsIfEmpty() }
     }
@@ -107,6 +132,80 @@ class SettingsViewModel @Inject constructor(
     fun setSymbolsSym2(v: String) = viewModelScope.launch { settings.setSymbolsSym2(v) }
     fun setSymbolsSym3(v: String) = viewModelScope.launch { settings.setSymbolsSym3(v) }
     fun setSymbolsSym4(v: String) = viewModelScope.launch { settings.setSymbolsSym4(v) }
+    fun setOpacity(v: Float) = viewModelScope.launch { settings.setKeyboardOpacity(v) }
+    fun setFont(f: KeyboardFont) = viewModelScope.launch { settings.setKeyboardFont(f) }
+    fun setActiveCustomLayout(id: String) = viewModelScope.launch { settings.setActiveCustomLayout(id) }
+
+    /** Adds a starter layout and switches the keyboard to it. */
+    fun createCustomLayout() = viewModelScope.launch {
+        val existing = settings.customLayouts.first()
+        val used = existing.map { it.name }.toSet()
+        var n = existing.size + 1
+        while ("Layout $n" in used) n++
+        val layout = CustomLayout.create("Layout $n")
+        settings.setCustomLayouts(existing + layout)
+        settings.setActiveCustomLayout(layout.id)
+    }
+
+    fun deleteCustomLayout(id: String) = viewModelScope.launch {
+        settings.setCustomLayouts(settings.customLayouts.first().filterNot { it.id == id })
+        if (settings.activeCustomLayoutId.first() == id) settings.setActiveCustomLayout("")
+    }
+
+    fun renameCustomLayout(id: String, name: String) = updateLayout(id) { it.copy(name = name) }
+
+    fun addRow(id: String) = updateLayout(id) { layout ->
+        val width = layout.rows.lastOrNull()?.size ?: 3
+        layout.withRows(layout.rows + listOf(List(width.coerceIn(1, 8)) { CustomKey() }))
+    }
+
+    fun removeRow(id: String, index: Int) = updateLayout(id) { layout ->
+        layout.withRows(layout.rows.filterIndexed { i, _ -> i != index })
+    }
+
+    fun addKey(id: String, rowIndex: Int) = updateLayout(id) { layout ->
+        val rows = layout.rows.toMutableList()
+        val row = rows.getOrNull(rowIndex) ?: return@updateLayout layout
+        if (row.size >= 10) return@updateLayout layout
+        rows[rowIndex] = row + CustomKey()
+        layout.copy(rows = rows)
+    }
+
+    fun removeKey(id: String, rowIndex: Int, keyIndex: Int) = updateLayout(id) { layout ->
+        val rows = layout.rows.toMutableList()
+        val row = rows.getOrNull(rowIndex) ?: return@updateLayout layout
+        if (keyIndex !in row.indices) return@updateLayout layout
+        rows[rowIndex] = row.filterIndexed { i, _ -> i != keyIndex }
+        layout.withRows(rows)
+    }
+
+    fun updateKey(id: String, rowIndex: Int, keyIndex: Int, key: CustomKey) = updateLayout(id) { layout ->
+        val rows = layout.rows.toMutableList()
+        val row = rows.getOrNull(rowIndex) ?: return@updateLayout layout
+        if (keyIndex !in row.indices) return@updateLayout layout
+        rows[rowIndex] = row.toMutableList().also { it[keyIndex] = key }
+        layout.copy(rows = rows)
+    }
+
+    fun addMacro(name: String, steps: List<MacroStep>) = viewModelScope.launch {
+        val macros = settings.macros.first()
+        val macro = Macro(id = Macro.newId(), name = name.ifBlank { "Macro ${macros.size + 1}" }, steps = steps)
+        settings.setMacros(macros + macro)
+    }
+
+    fun deleteMacro(id: String) = viewModelScope.launch {
+        settings.setMacros(settings.macros.first().filterNot { it.id == id })
+    }
+
+    private fun updateLayout(id: String, block: (CustomLayout) -> CustomLayout) = viewModelScope.launch {
+        val layouts = settings.customLayouts.first()
+        val index = layouts.indexOfFirst { it.id == id }
+        if (index < 0) return@launch
+        val updated = layouts.toMutableList()
+        updated[index] = block(layouts[index])
+        settings.setCustomLayouts(updated)
+    }
+
     fun addSnippet(title: String, body: String) = viewModelScope.launch { snippetRepository.add(title, body) }
     fun updateSnippet(snippet: Snippet) = viewModelScope.launch { snippetRepository.update(snippet) }
     fun deleteSnippet(snippet: Snippet) = viewModelScope.launch { snippetRepository.delete(snippet) }
