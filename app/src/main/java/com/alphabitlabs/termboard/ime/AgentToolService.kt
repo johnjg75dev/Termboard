@@ -271,7 +271,9 @@ class AgentToolService : AccessibilityService() {
         val focused = findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
         return when (key.lowercase()) {
             "enter" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
-                focused?.performAction(AccessibilityNodeInfo.ACTION_IME_ENTER) == true
+                focused?.performAction(
+                    AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id,
+                ) == true
             ) {
                 ToolOutcome("enter pressed")
             } else {
