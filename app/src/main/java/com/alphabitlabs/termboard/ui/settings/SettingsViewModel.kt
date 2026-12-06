@@ -203,7 +203,7 @@ class SettingsViewModel @Inject constructor(
         if (index < 0) return@launch
         val updated = layouts.toMutableList()
         updated[index] = block(layouts[index])
-        settings.saveCustomLayouts(updated)
+        settings.setCustomLayouts(updated)
     }
 
     fun addSnippet(title: String, body: String) = viewModelScope.launch { snippetRepository.add(title, body) }
