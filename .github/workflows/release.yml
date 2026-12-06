@@ -142,7 +142,9 @@ jobs:
           RELEASE_KEY_PASSWORD: ${{ steps.keystore.outputs.key_password }}
         run: |
           set -euo pipefail
-          ./gradlew :app:testReleaseUnitTest :app:assembleRelease :app:bundleRelease \
+          # Unit tests run in the CI workflow (:app:testDebugUnitTest); AGP 9.5.x
+          # does not create a testReleaseUnitTest task, so don't reference it here.
+          ./gradlew :app:assembleRelease :app:bundleRelease \
             -PappVersionName="${{ steps.version.outputs.name }}" \
             -PappVersionCode="${{ steps.version.outputs.code }}" \
             --stacktrace
