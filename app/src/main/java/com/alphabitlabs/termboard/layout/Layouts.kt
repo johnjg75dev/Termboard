@@ -11,7 +11,12 @@ import com.alphabitlabs.termboard.domain.model.Snippet
  */
 object Layouts {
 
-    fun topRow(topRowActions: Boolean): List<KeyDefinition> = LayoutBuilder().apply {
+    /**
+     * The top row. [agentKey] adds the AI key in front of SYM when the in-keyboard
+     * assistant is enabled; it is off for every default layout so existing rows
+     * (and their tests) are unchanged.
+     */
+    fun topRow(topRowActions: Boolean, agentKey: Boolean = false): List<KeyDefinition> = LayoutBuilder().apply {
         row {
             escKey()
             tabKey()
@@ -27,6 +32,7 @@ object Layouts {
                 key("", KeyCode.ARROW_RIGHT, icon = KeyIcon.ARROW_RIGHT, isRepeatable = true)
             }
             emojiKey()
+            if (agentKey) key("AI", KeyCode.AGENT, weight = 0.9f)
             symKey()
         }
     }.build().first()

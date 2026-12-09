@@ -9,9 +9,20 @@ import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.lifecycle.Lifecycle
@@ -31,9 +42,13 @@ import com.alphabitlabs.termboard.data.repository.SnippetRepository
 import com.alphabitlabs.termboard.di.ImeEntryPoint
 import com.alphabitlabs.termboard.domain.model.KeyboardUiState
 import com.alphabitlabs.termboard.layout.KeyCode
+import com.alphabitlabs.termboard.ui.agent.AgentPanel
+import com.alphabitlabs.termboard.ui.agent.AgentViewModel
 import com.alphabitlabs.termboard.ui.keyboard.KeyboardEvent
+import com.alphabitlabs.termboard.ui.keyboard.KeyboardMetrics
 import com.alphabitlabs.termboard.ui.keyboard.KeyboardView
 import com.alphabitlabs.termboard.ui.keyboard.KeyboardViewModel
+import com.alphabitlabs.termboard.ui.keyboard.fontFamily
 import com.alphabitlabs.termboard.ui.theme.TermboardTheme
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.CoroutineScope
@@ -99,6 +114,7 @@ class TermboardIME : InputMethodService(), LifecycleOwner, ViewModelStoreOwner,
     }
 
     private lateinit var viewModel: KeyboardViewModel
+    private lateinit var agent: AgentViewModel
     private val handler = InputConnectionHandler()
     private val feedback by lazy { FeedbackHelper(this) }
 
@@ -112,6 +128,7 @@ class TermboardIME : InputMethodService(), LifecycleOwner, ViewModelStoreOwner,
         savedStateController.performRestore(null)
         lifecycleRegistry.currentState = Lifecycle.State.CREATED
         viewModel = KeyboardViewModel(settings, snippets)
+        agent = AgentViewModel(settings)
         viewModel.clipboardReader = { ClipboardHelper.readPlainText(this) }
         scope.launch {
             settings.autoPairBrackets.collect { handler.autoPairBrackets = it }
@@ -151,13 +168,74 @@ class TermboardIME : InputMethodService(), LifecycleOwner, ViewModelStoreOwner,
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
             setContent {
                 TermboardTheme(darkTheme = state.theme.isDark) {
-                    KeyboardView(
-                        state = state,
-                        onKey = viewModel::onKey,
-                        onLongPress = viewModel::onKeyLongPress,
-                        onLongPressOption = viewModel::onLongPressOption,
-                        onCycleLayout = viewModel::cycleLayout,
-                    )
+                    val configuration = LocalConfiguration.current
+                    val landscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+                    val chat by agent.chat.collectAsState()
+                    val draft by agent.draft.collectAsState()
+                    val inputActive by agent.inputActive.collectAsState()
+                    val agentSettings by agent.settings.collectAsState()
+                    val toolsConnected by agent.toolsConnected.collectAsState()
+
+                    val panelVisible = state.agentEnabled && state.agentPanelOpen
+                    val splitHeight = KeyboardMetrics.splitHeightDp(configuration)
+                    val naturalHeight = KeyboardMetrics.heightDp(state, configuration)
+                    // Landscape splits the window, so both halves get the same height.
+                    val keyboardHeight =
+                        if (panelVisible && landscape) splitHeight else null
+                    val font = state.font.fontFamily()
+
+                    val keys: @androidx.compose.runtime.Composable (Modifier) -> Unit = { modifier ->
+                        KeyboardView(
+                            state = state,
+                            onKey = viewModel::onKey,
+                            onLongPress = viewModel::onKeyLongPress,
+                            onLongPressOption = viewModel::onLongPressOption,
+                            onCycleLayout = viewModel::cycleLayout,
+                            modifier = modifier,
+                            heightOverride = keyboardHeight,
+                        )
+                    }
+                    val panel: @androidx.compose.runtime.Composable (Modifier) -> Unit = { modifier ->
+                        AgentPanel(
+                            chat = chat,
+                            draft = draft,
+                            inputActive = inputActive,
+                            settings = agentSettings,
+                            toolsConnected = toolsConnected,
+                            theme = state.theme,
+                            fontFamily = font,
+                            modifier = modifier,
+                            onStartInput = agent::startInput,
+                            onSend = agent::send,
+                            onStop = agent::stop,
+                            onApprove = agent::approve,
+                            onDeny = agent::deny,
+                            onClear = agent::clearChat,
+                            onOpenSettings = ::openAgentSettings,
+                            onClose = {
+                                agent.stopInput()
+                                viewModel.closeAgentPanel()
+                            },
+                        )
+                    }
+
+                    when {
+                        // Landscape: the keyboard and the chat share the window width.
+                        panelVisible && landscape -> Row(Modifier.fillMaxWidth().height(splitHeight)) {
+                            Box(Modifier.weight(1f).fillMaxHeight()) { keys(Modifier) }
+                            Box(Modifier.weight(1f).fillMaxHeight()) { panel(Modifier.fillMaxHeight()) }
+                        }
+                        // Portrait: the chat sits directly above the keys.
+                        panelVisible -> Column(Modifier.fillMaxWidth()) {
+                            panel(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .height(KeyboardMetrics.panelHeightDp(configuration, naturalHeight)),
+                            )
+                            keys(Modifier)
+                        }
+                        else -> keys(Modifier)
+                    }
                 }
             }
         }
@@ -276,6 +354,14 @@ class TermboardIME : InputMethodService(), LifecycleOwner, ViewModelStoreOwner,
         }
     }
 
+    private fun openAgentSettings() {
+        startActivity(
+            Intent(this, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                .putExtra(MainActivity.EXTRA_OPEN_AGENT, true),
+        )
+    }
+
     private fun refreshNotification(keyboardVisible: Boolean) {
         if (notificationEnabled) {
             TermboardNotification.show(this, keyboardVisible)
@@ -311,7 +397,41 @@ class TermboardIME : InputMethodService(), LifecycleOwner, ViewModelStoreOwner,
         super.onDestroy()
     }
 
+    /** True while the composer of the AI panel owns the keyboard's keys. */
+    private fun composerOwnsKeys(): Boolean =
+        agent.isInputActive() && viewModel.state.value.agentPanelOpen
+
+    /**
+     * Routes a key press to the AI composer instead of the app.
+     *
+     * This is what makes chatting possible from inside the IME: the panel's input
+     * cannot be a normal text field (an IME cannot be its own input client), so the
+     * keyboard keeps typing — just into the draft. Everything that is not typed
+     * text is swallowed, so nothing leaks into the app behind the keyboard.
+     */
+    private fun routeToComposer(event: KeyboardEvent): Boolean {
+        when (event) {
+            is KeyboardEvent.CommitText -> agent.append(event.text)
+            is KeyboardEvent.KeyPressed -> {
+                val code = event.key.code
+                when {
+                    code == KeyCode.DELETE -> agent.backspace()
+                    code == KeyCode.ENTER -> agent.send()
+                    code == KeyCode.ESCAPE -> agent.stopInput()
+                    code == KeyCode.SPACE -> agent.append(" ")
+                    code in 0x20..0x2FF -> agent.append(String(Character.toChars(code)))
+                    // Modifiers, arrows, layer switches: nothing to type here.
+                    else -> return true
+                }
+            }
+            else -> return false
+        }
+        feedback.onPress()
+        return true
+    }
+
     private fun handleEvent(event: KeyboardEvent) {
+        if (composerOwnsKeys() && routeToComposer(event)) return
         when (event) {
             is KeyboardEvent.KeyPressed -> {
                 feedback.onPress()
@@ -326,6 +446,7 @@ class TermboardIME : InputMethodService(), LifecycleOwner, ViewModelStoreOwner,
                 feedback.onPress()
                 handler.commitText(currentInputConnection, event.text)
             }
+            KeyboardEvent.OpenAgentSettings -> openAgentSettings()
             KeyboardEvent.HideKeyboard -> requestHideSelf(0)
             KeyboardEvent.ShowImePicker -> {
                 val imm = getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager

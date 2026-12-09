@@ -179,6 +179,13 @@ fun SettingsScreen(vm: SettingsViewModel, onNavigate: (String) -> Unit) {
                 )
             }
 
+            SectionCard("Assistant") {
+                NavRow(
+                    "AI in the keyboard",
+                    "Chat with a local or remote model; optional screen tools for taps, swipes and typing",
+                ) { onNavigate("agent") }
+            }
+
             SectionCard("Power user") {
                 SettingSwitch(
                     "Keyboard toggle notification",

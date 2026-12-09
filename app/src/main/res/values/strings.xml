@@ -23,6 +23,8 @@
     <string name="notification_action_show">Show keyboard</string>
     <string name="notification_action_hide">Hide keyboard</string>
     <string name="notification_action_typepad">Type pad</string>
+    <string name="agent_tools_service_name">Termboard AI screen tools</string>
+    <string name="agent_tools_description">Lets the Termboard keyboard\'s optional AI assistant read the screen and perform taps, swipes and typing when you ask it to. Nothing runs unless you enable tools and approve the action (or switch approvals off).</string>
     <string name="github_summary">Termboard is free, open-source and does not read your data. View, modify and compile the code yourself on GitHub.</string>
     <string name="enable_keyboard_title">Enable Termboard</string>
     <string name="enable_keyboard_summary">Turn on Termboard in system input settings.</string>

@@ -51,6 +51,7 @@ class KeyboardViewModel(
 
     private var layoutType = KeyboardLayoutType.QWERTY
     private var activeCustomLayoutId = ""
+    private var agentPanelOpen = false
     private var customLayouts: List<CustomLayout> = emptyList()
     private var topRowActions = false
     private var symbolsMain = "`1234567890-="
@@ -76,6 +77,10 @@ class KeyboardViewModel(
         settings.oneHanded.collectInto { v -> update { copy(oneHanded = v) } }
         settings.topRowActions.collectInto { v -> topRowActions = v; rebuild() }
         settings.keyboardOpacity.collectInto { v -> update { copy(opacity = v) } }
+        settings.agentEnabled.collectInto { enabled ->
+            update { copy(agentEnabled = enabled, agentPanelOpen = if (enabled) agentPanelOpen else false) }
+            rebuild()
+        }
         settings.keyboardFont.collectInto { v -> update { copy(font = v) } }
         settings.macros.collectInto { list -> update { copy(macros = list) } }
         settings.customLayouts.collectInto { list ->
@@ -140,6 +145,7 @@ class KeyboardViewModel(
             KeyCode.EMOJI -> showLayer(KeyboardLayer.EMOJI)
             KeyCode.ALPHA -> showLayer(KeyboardLayer.NORMAL)
             KeyCode.REFRESH_CLIPBOARD -> refreshClipboard()
+            KeyCode.AGENT -> toggleAgentPanel()
             else -> {
                 val emoji = key.outputText
                 if (_state.value.layer == KeyboardLayer.EMOJI && !emoji.isNullOrEmpty()) {
@@ -179,6 +185,7 @@ class KeyboardViewModel(
             KeyCode.SYM -> { update { copy(layer = KeyboardLayer.NUMERIC) }; rebuild() }
             KeyCode.ESCAPE -> _events.tryEmit(KeyboardEvent.HideKeyboard)
             KeyCode.SPACE -> _events.tryEmit(KeyboardEvent.ShowImePicker)
+            KeyCode.AGENT -> _events.tryEmit(KeyboardEvent.OpenAgentSettings)
             else -> Unit
         }
     }
@@ -222,9 +229,24 @@ class KeyboardViewModel(
         rebuild()
     }
 
+    /**
+     * Shows or hides the AI panel. The panel shares the IME window with the keys:
+     * beside them in landscape, above them in portrait.
+     */
+    fun toggleAgentPanel() {
+        if (!_state.value.agentEnabled) return
+        agentPanelOpen = !agentPanelOpen
+        update { copy(agentPanelOpen = agentPanelOpen) }
+    }
+
+    fun closeAgentPanel() {
+        agentPanelOpen = false
+        update { copy(agentPanelOpen = false) }
+    }
+
     fun rebuild() {
         val current = _state.value
-        val top = Layouts.topRow(topRowActions)
+        val top = Layouts.topRow(topRowActions, agentKey = current.agentEnabled)
         // A custom layout *is* the whole keyboard, so it replaces the built-in
         // letter rows (top row included). Symbol, clipboard, emoji and numeric
         // layers keep their own pads and fall back to the custom layout when the

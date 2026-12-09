@@ -14,6 +14,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.alphabitlabs.termboard.ui.settings.AboutScreen
+import com.alphabitlabs.termboard.ui.settings.AgentSettingsScreen
 import com.alphabitlabs.termboard.ui.settings.CustomLayoutEditorScreen
 import com.alphabitlabs.termboard.ui.settings.CustomLayoutsScreen
 import com.alphabitlabs.termboard.ui.settings.MacroStudioScreen
@@ -36,25 +37,27 @@ class MainActivity : ComponentActivity() {
 
         /** Open the type pad — used when the host app has no text field to focus. */
         const val EXTRA_OPEN_TYPEPAD = "com.alphabitlabs.termboard.OPEN_TYPEPAD"
+
+        /** Open the AI assistant settings — used by the keyboard's AI key. */
+        const val EXTRA_OPEN_AGENT = "com.alphabitlabs.termboard.OPEN_AGENT"
     }
 
     /** Set by the notification / IME; consumed by the composable once navigation exists. */
-    private val openTypePad = mutableStateOf(false)
+    private val pendingRoute = mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        openTypePad.value = wantsTypePad(intent)
+        pendingRoute.value = routeFrom(intent)
         setContent {
             val vm: SettingsViewModel = viewModel()
             val ui by vm.uiState.collectAsStateWithLifecycle()
             TermboardTheme(darkTheme = ui.darkTheme) {
                 val nav = rememberNavController()
-                LaunchedEffect(openTypePad.value) {
-                    if (openTypePad.value) {
-                        openTypePad.value = false
-                        if (nav.currentDestination?.route != "typepad") nav.navigate("typepad")
-                    }
+                LaunchedEffect(pendingRoute.value) {
+                    val route = pendingRoute.value ?: return@LaunchedEffect
+                    pendingRoute.value = null
+                    if (nav.currentDestination?.route != route) nav.navigate(route)
                 }
                 NavHost(navController = nav, startDestination = "settings") {
                     composable("settings") {
@@ -81,6 +84,7 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                     composable("macros") { MacroStudioScreen(vm = vm, onBack = { nav.popBackStack() }) }
+                    composable("agent") { AgentSettingsScreen(vm = vm, onBack = { nav.popBackStack() }) }
                     composable("about") { AboutScreen(onBack = { nav.popBackStack() }) }
                 }
             }
@@ -90,10 +94,17 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (wantsTypePad(intent)) openTypePad.value = true
+        routeFrom(intent)?.let { pendingRoute.value = it }
     }
 
-    private fun wantsTypePad(intent: Intent?): Boolean =
-        intent?.getBooleanExtra(EXTRA_OPEN_TYPEPAD, false) == true ||
-            intent?.getBooleanExtra(EXTRA_OPEN_KEYBOARD, false) == true
+    /** Which screen an external extra asks for, if any. */
+    private fun routeFrom(intent: Intent?): String? {
+        if (intent == null) return null
+        return when {
+            intent.getBooleanExtra(EXTRA_OPEN_AGENT, false) -> "agent"
+            intent.getBooleanExtra(EXTRA_OPEN_TYPEPAD, false) -> "typepad"
+            intent.getBooleanExtra(EXTRA_OPEN_KEYBOARD, false) -> "typepad"
+            else -> null
+        }
+    }
 }
